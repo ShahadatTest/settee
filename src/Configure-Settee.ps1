@@ -41,7 +41,7 @@ try {
     $catalog=@(Get-SetteePlatformCatalog)
     if ($ReadyFile) { Set-Content -LiteralPath $ReadyFile -Value "$origin$prefix" -Encoding ascii }
     if (-not $NoBrowser) { Start-Process "$origin${prefix}configure.html" }
-    Write-Host 'Settee v0.2.3 - Profiles and Sources. No games will start until you select Play.'
+    Write-Host 'Settee v0.3.0 - Profiles and Sources. No games will start until you select Play.'
     Write-Host 'Configuration is open in your browser. Use Close when finished.'
     Write-ConfigLog 'Local configuration server started.'
     $closed=$false; $idle=(Get-Date).AddMinutes(30)
@@ -91,7 +91,7 @@ try {
                         $plan=Get-SetteeLaunchPlan $workspace ([string]$data.id)
                         $id=$plan.Profile.id
                         $script=Join-Path $PSScriptRoot 'Start-Settee.ps1'
-                        Start-Process powershell.exe -ArgumentList '-NoLogo','-NoProfile','-STA','-ExecutionPolicy','RemoteSigned','-File',('"' + $script + '"'),'-ProfileId',$id
+                        Start-Process powershell.exe -WindowStyle Hidden -ArgumentList '-NoLogo','-NoProfile','-STA','-ExecutionPolicy','RemoteSigned','-File',('"' + $script + '"'),'-ProfileId',$id
                         Json-Response $stream @{ok=$true};Write-ConfigLog 'Profile launched; configuration remains open.'
                     }
                     'api/setup' {
@@ -99,7 +99,7 @@ try {
                         $source=$workspace.sources | Where-Object id -EQ ([string]$data.id) | Select-Object -First 1
                         if (-not $source) { throw 'Source not found.' }
                         $script=Join-Path $PSScriptRoot 'Start-Settee.ps1'
-                        Start-Process powershell.exe -ArgumentList '-NoLogo','-NoProfile','-STA','-ExecutionPolicy','RemoteSigned','-File',('"' + $script + '"'),'-SetupSource',$source.id
+                        Start-Process powershell.exe -WindowStyle Hidden -ArgumentList '-NoLogo','-NoProfile','-STA','-ExecutionPolicy','RemoteSigned','-File',('"' + $script + '"'),'-SetupSource',$source.id
                         Json-Response $stream @{ok=$true}
                     }
                     'api/ping' { Json-Response $stream @{ok=$true} }

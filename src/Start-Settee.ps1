@@ -1,5 +1,5 @@
 # Windows PowerShell 5.1+; run as the same normal Windows user as both apps.
-param([switch]$Configure,[string]$ProfileId,[string]$SetupSource)
+param([switch]$Configure,[string]$ProfileId,[string]$SetupSource,[int]$PaneIndex=-1,[string]$WorkspaceSession)
 $ErrorActionPreference = 'Stop'
 if ($Configure) { & (Join-Path $PSScriptRoot 'Configure-Settee.ps1'); exit $LASTEXITCODE }
 $ProgressPreference = 'SilentlyContinue'
@@ -125,6 +125,49 @@ function Resolve-Application {
     }
     return $selected
 }
+function Get-PaneFile($Entry,[string]$Suffix) {
+    Join-Path $WorkspaceSession ("pane-"+$Entry.Index+"."+$Suffix)
+}
+function Set-PaneStatus($Entry,[string]$Message) {
+    if ($WorkspaceSession) { Set-Content -LiteralPath (Get-PaneFile $Entry 'status') -Value $Message -Encoding UTF8 }
+}
+function Assert-PaneActive($Entry) {
+    if ($WorkspaceSession -and ((Test-Path (Join-Path $WorkspaceSession 'stop')) -or (Test-Path (Get-PaneFile $Entry 'cancel')))) { throw 'Source cancelled by workspace.' }
+}
+function Find-SetteeNative([string]$File) {
+    $path=Join-Path $PSScriptRoot $File
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { $path=Join-Path (Split-Path -Parent $PSScriptRoot) ("build\native\"+$File) }
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "$File is missing. Reinstall Settee." }
+    return $path
+}
+function Start-WorkspaceHost {
+    param($Plan)
+    $dataDir=Split-Path -Parent $logPath
+    $session=Join-Path $dataDir ("sessions\"+[guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $session -Force | Out-Null
+    $dpi=[Settee.Native]::SetThreadDpiAwarenessContext([IntPtr](-4))
+    if ($dpi -eq [IntPtr]::Zero) { throw 'Display DPI unavailable.' }
+    try {
+        $w=[Settee.Native]::GetSystemMetrics(0);$h=[Settee.Native]::GetSystemMetrics(1)
+        $rects=@(Get-SetteePaneRects $w $h $Plan.Profile)
+    } finally { [void][Settee.Native]::SetThreadDpiAwarenessContext($dpi) }
+    $panes=@(for ($i=0;$i -lt $rects.Count;$i++) {
+        $r=$rects[$i];$e=$Plan.Entries | Where-Object Index -EQ $i | Select-Object -First 1
+        $name='';$process='';$role=''
+        if ($e) { $a=Get-SetteePlatform -Id $e.Source.adapter;$name=$e.Source.name;$process=$a.ProcessName;$role=$e.Role }
+        @{index=$i;x=$r.X;y=$r.Y;width=$r.Width;height=$r.Height;name=$name;process=$process;role=$role}
+    })
+    $manifest=Join-Path $session 'layout.json'
+    @{name=$Plan.Profile.name;profileId=$Plan.Profile.id;script=(Join-Path $PSScriptRoot 'Start-Settee.ps1');session=$session;log=$logPath;moverControl=(Join-Path $dataDir 'mover-geforcenow.control');width=$w;height=$h;panes=$panes} | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifest -Encoding UTF8
+    $hostProcess=Start-Process -FilePath (Find-SetteeNative 'Settee.WorkspaceHost.exe') -ArgumentList ('"'+$manifest+'"') -PassThru
+    $until=(Get-Date).AddSeconds(10)
+    do {
+        if (Test-Path (Join-Path $session 'ready')) { return $session }
+        if ($hostProcess.HasExited) { $errorFile=Join-Path $session 'host-error.log';if(Test-Path $errorFile){throw (Get-Content $errorFile -Raw)};throw 'Workspace host exited before it was ready.' }
+        Start-Sleep -Milliseconds 100
+    } until ((Get-Date) -ge $until)
+    throw 'Workspace host did not start.'
+}
 function Set-VideoPane {
     param([IntPtr]$Handle,[int]$Index,$Source,$Adapter)
     $previousDpi = [Settee.Native]::SetThreadDpiAwarenessContext([IntPtr](-4))
@@ -161,11 +204,7 @@ function Set-VideoPane {
 
 function Start-GfnWindowMover {
     param($Entry,$gameAdapter)
-    $mover=Join-Path $PSScriptRoot 'Settee.WindowMover.exe'
-    if (-not (Test-Path -LiteralPath $mover -PathType Leaf)) {
-        $mover=Join-Path (Split-Path -Parent $PSScriptRoot) 'build\native\Settee.WindowMover.exe'
-    }
-    if (-not (Test-Path -LiteralPath $mover -PathType Leaf)) { throw 'Settee.WindowMover.exe is missing. Reinstall Settee from its installer or run scripts\Build-Native.ps1 from source.' }
+    $mover=Find-SetteeNative 'Settee.WindowMover.exe'
     $previousDpi=[Settee.Native]::SetThreadDpiAwarenessContext([IntPtr](-4))
     if ($previousDpi -eq [IntPtr]::Zero) { throw 'Could not establish physical-pixel DPI coordinates.' }
     try {
@@ -179,7 +218,9 @@ function Start-GfnWindowMover {
     $control=Join-Path $dataDir ('mover-'+$Entry.Source.adapter+'.control')
     $status=Join-Path $dataDir ('mover-'+$generation+'.status')
     # The generation file supersedes an older lock without killing unrelated processes.
+    Assert-PaneActive $Entry
     Set-Content -LiteralPath $control -Value $generation -Encoding ascii
+    if ($WorkspaceSession) { Set-Content -LiteralPath (Get-PaneFile $Entry 'mover') -Value $generation -Encoding ascii }
     $arguments=@(
         '--process',$gameAdapter.ProcessName,
         '--x',$pane.X,'--y',$pane.Y,'--width',$pane.Width,'--height',$pane.Height,
@@ -193,10 +234,11 @@ function Start-GfnWindowMover {
     [pscustomobject]@{Worker=$worker;Status=$status;Until=(Get-Date).AddSeconds($timeout+10)}
 }
 function Wait-GfnGameAndPosition {
-    param($Pending)
+    param($Pending,$Entry)
     $worker=$Pending.Worker;$status=$Pending.Status;$until=$Pending.Until
     try {
         do {
+            Assert-PaneActive $Entry
             if (Test-Path -LiteralPath $status) {
                 try { $result=(Get-Content -LiteralPath $status -Raw -ErrorAction Stop).Trim() } catch { $result='' }
                 if ($result -eq 'positioned') {
@@ -215,7 +257,7 @@ function Wait-GfnGameAndPosition {
     }
 }
 
-function Start-SourceClient($Source,$Adapter,[switch]$SignIn) {
+function Start-SourceClient($Source,$Adapter,[switch]$SignIn,$Entry) {
     $cfg[$Source.id]=[string]$Source.settings.executablePath
     $path=Resolve-Application $Source.id $Adapter.ExecutableName @(& $Adapter.CandidatePaths $PSScriptRoot)
     if ($Source.settings.executablePath -ne $path) {
@@ -228,7 +270,9 @@ function Start-SourceClient($Source,$Adapter,[switch]$SignIn) {
         }
     }
     $running=Get-Process -Name $Adapter.ProcessName -ErrorAction SilentlyContinue
+    if ($Entry) { Assert-PaneActive $Entry }
     if (-not $running) {
+        if ($Entry -and $WorkspaceSession) { Set-Content -LiteralPath (Get-PaneFile $Entry 'owned') -Value 'yes' -Encoding ascii }
         $argsList=@()
         if (-not $SignIn) { $argsList=@(& $Adapter.LaunchArguments $Source.settings) }
         if ($argsList.Count) { Start-Process -FilePath $path -ArgumentList $argsList }
@@ -248,37 +292,49 @@ try {
     $launchPlan=Get-SetteeLaunchPlan $workspace $ProfileId
     Write-LaunchLog ('Settee | '+$launchPlan.Profile.name)
     if (Get-Process -Name 'GFNWindowMover' -ErrorAction SilentlyContinue) { throw 'Exit the external GFNWindowMover before launching Settee. The bundled native mover replaces it.' }
+    if (-not $WorkspaceSession) { $WorkspaceSession=Start-WorkspaceHost $launchPlan }
+    elseif (-not (Test-Path -LiteralPath (Join-Path $WorkspaceSession 'ready'))) { throw 'Workspace session is no longer available.' }
     $entries=@($launchPlan.Entries | Sort-Object @{Expression={if($_.Role -eq 'game'){0}else{1}}})
+    if ($PaneIndex -ge 0) { $entries=@($entries | Where-Object Index -EQ $PaneIndex);if (-not $entries.Count) { throw "No source for this pane." } }
     $pendingMovers=@{}
     $states=@(Invoke-SetteeSourceLaunch -Entries $entries -Start {
         param($entry)
         $adapter=Get-SetteePlatform -Id $entry.Source.adapter
         Write-LaunchLog "Starting $($entry.Source.name)."
-        Start-SourceClient $entry.Source $adapter
+        Assert-PaneActive $entry
+        Set-Content -LiteralPath (Get-PaneFile $entry 'busy') -Value 'busy' -Encoding ascii
+        Set-PaneStatus $entry 'Starting client…'
+        Start-SourceClient $entry.Source $adapter -Entry $entry
     } -Prepare {
         param($entry)
         if ($entry.Role -eq 'game') {
             $adapter=Get-SetteePlatform -Id $entry.Source.adapter
             $pendingMovers[$entry.Source.id]=Start-GfnWindowMover $entry $adapter
+            Set-PaneStatus $entry 'Start a game in GeForce NOW.'
         }
     } -Place {
         param($entry)
         $adapter=Get-SetteePlatform -Id $entry.Source.adapter
         if ($entry.Role -eq 'game') {
-            Wait-GfnGameAndPosition $pendingMovers[$entry.Source.id]
+            Wait-GfnGameAndPosition $pendingMovers[$entry.Source.id] $entry
+            Set-PaneStatus $entry 'Game window ready.'
         } else {
             Write-LaunchLog "Waiting up to 15 seconds for $($entry.Source.name)'s client window (not console readiness)."
             $until=(Get-Date).AddSeconds(15)
             do {
+                Assert-PaneActive $entry
                 $window=Get-RunningWindow $adapter.ProcessName
                 if (-not $window) { Start-Sleep -Milliseconds 250 }
             } until ($window -or (Get-Date) -ge $until)
             if (-not $window) { throw "No visible client window; the device may be unavailable." }
             Set-VideoPane $window.MainWindowHandle $entry.Index $entry.Source $adapter
+            Set-PaneStatus $entry 'Client window ready.'
             Write-Host 'If the console is offline, the client may show a connection error. Other panes will still start.'
         }
+        Remove-Item -LiteralPath (Get-PaneFile $entry 'busy') -ErrorAction SilentlyContinue
     } -Refresh {
         param($entry)
+        Assert-PaneActive $entry
         $adapter=Get-SetteePlatform -Id $entry.Source.adapter
         $window=Get-RunningWindow $adapter.ProcessName
         if (-not $window) { throw 'Client window closed; leaving its pane unassigned.' }
@@ -286,7 +342,10 @@ try {
     } -Report {
         param($entry,$stage,$message)
         Write-LaunchLog "Source '$($entry.Source.name)' $stage failed: $message. Continuing with other sources."
+        Set-PaneStatus $entry ('Unavailable: '+$message)
+        Remove-Item -LiteralPath (Get-PaneFile $entry 'busy') -ErrorAction SilentlyContinue
     })
+    foreach ($entry in $entries) { Remove-Item -LiteralPath (Get-PaneFile $entry 'busy') -ErrorAction SilentlyContinue }
     $placed=@($states | Where-Object Placed).Count
     $failed=@($states | Where-Object {-not $_.Placed}).Count
     if ($failed -eq 0) {
@@ -294,12 +353,12 @@ try {
     } elseif ($placed -gt 0) {
         Write-LaunchLog "$placed pane(s) positioned; $failed source(s) unavailable. Available clients remain open."
     } else {
-        throw 'No source windows were positioned. Check the diagnostic log and client availability.'
+        Write-LaunchLog 'No source windows were positioned. Reopen a source from the workspace menu.'
     }
     exit 0
 } catch {
     Write-LaunchLog $_.Exception.Message
     Write-Host "Diagnostic log: $logPath"
-    [void](Read-Host 'Press Enter to close')
+    if ($WorkspaceSession -and $entries) { foreach ($entry in $entries) { Remove-Item -LiteralPath (Get-PaneFile $entry 'busy') -ErrorAction SilentlyContinue } }
     exit 1
 }

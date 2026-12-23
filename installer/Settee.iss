@@ -1,6 +1,6 @@
 #define MyAppName "Settee"
 #ifndef AppVersion
-  #define AppVersion "0.2.3"
+  #define AppVersion "0.3.0"
 #endif
 
 [Setup]
@@ -25,6 +25,7 @@ UninstallDisplayName=Settee
 SetupLogging=yes
 
 [Files]
+Source: "..\build\native\Settee.WorkspaceHost.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build\native\Settee.WindowMover.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\src\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\docs\*"; DestDir: "{app}\web"; Flags: ignoreversion recursesubdirs createallsubdirs

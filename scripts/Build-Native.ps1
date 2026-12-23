@@ -8,3 +8,6 @@ if (-not (Test-Path $csc)) { $csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework
 if (-not (Test-Path $csc)) { throw '.NET Framework C# compiler not found.' }
 & $csc /nologo /target:winexe /optimize+ /platform:anycpu "/out:$OutputDir\Settee.WindowMover.exe" (Join-Path $root 'native\WindowMover.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Native window mover compilation failed.' }
+
+& $csc /nologo /target:winexe /optimize+ /platform:anycpu /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "/out:$OutputDir\Settee.WorkspaceHost.exe" (Join-Path $root 'native\WorkspaceHost.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Workspace host compilation failed.' }
