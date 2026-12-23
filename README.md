@@ -17,7 +17,7 @@ Settee is a local-first Windows launcher that arranges independent gaming source
 
 Settee is a single x64 Windows desktop application with a local WebView2 configuration interface. The private loopback configuration bridge is started and stopped by the desktop process; no external browser is needed. The default profile and source settings are persisted as before. The Microsoft Edge WebView2 Runtime must be installed (normally included with Windows 11; available from [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/)). No Electron or external GFNWindowMover is needed.
 
-Native Win32 child-window embedding is attempted first for both platforms. If SetParent fails, Settee requests conventional borderless placement as a compatibility fallback; that client may still have its own taskbar entry. GeForce NOW window detection no longer requires a fullscreen or foreground streaming window, and follows a replacement window when one appears. Escape is detected using non-intercepting polling only during fullscreen play and only when Settee or its sources own the foreground. The game may receive Escape too; if a very short tap is missed, briefly hold Escape. Settee does not install a system-wide keyboard hook. Actual third-party game rendering and controller behavior under cross-process embedding still require live testing; DPI mode changes may affect some clients.
+Native Win32 child-window embedding is the default for both platforms. In Settings, select Compatibility under Window management to keep the clients independent and position them over the panes without reparenting. End the current session and start it again to switch modes. Settee coordinates minimise, restore, resize and close in either mode; independent clients may still have their own taskbar entries. If SetParent fails, Settee requests conventional borderless placement as a compatibility fallback; that client may still have its own taskbar entry. GeForce NOW window detection no longer requires a fullscreen or foreground streaming window, and follows a replacement window when one appears. Escape is detected using non-intercepting polling only during fullscreen play and only when Settee or its sources own the foreground. The game may receive Escape too; if a very short tap is missed, briefly hold Escape. Settee does not install a system-wide keyboard hook. Actual third-party game rendering and controller behavior under cross-process embedding still require live testing; DPI mode changes may affect some clients.
 
 ## Sources and profiles
 
@@ -56,7 +56,7 @@ powershell -NoProfile -File .\tests\Profile.Tests.ps1
 powershell -NoProfile -File .\tests\Workspace.Tests.ps1
 powershell -NoProfile -File .\tests\NativeMover.Tests.ps1
 node --test tests/config.test.js tests/workspace.test.js
-powershell -NoProfile -File .\scripts\Build.ps1 -Version 0.3.4
+powershell -NoProfile -File .\scripts\Build.ps1 -Version 0.3.5
 ```
 
 GitHub Actions compiles and tests PowerShell, runs JS tests and builds an Inno Setup installer, portable ZIP and SHA-256 checksums. Version tags publish preview releases automatically. GitHub Pages is prepared but disabled until the repository is made public. No third-party binaries are redistributed.

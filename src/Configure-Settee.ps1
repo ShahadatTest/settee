@@ -41,7 +41,7 @@ try {
     $catalog=@(Get-SetteePlatformCatalog)
     if ($ReadyFile) { Set-Content -LiteralPath $ReadyFile -Value "$origin$prefix" -Encoding ascii }
     if (-not $NoBrowser) { Start-Process "$origin${prefix}configure.html" }
-    Write-Host 'Settee v0.3.4 - Profiles and Sources. No games will start until you select Play.'
+    Write-Host 'Settee v0.3.5 - Profiles and Sources. No games will start until you select Play.'
     Write-Host 'Configuration is open in your browser. Use Close when finished.'
     Write-ConfigLog 'Local configuration server started.'
     $closed=$false; $idle=(Get-Date).AddMinutes(30)
@@ -95,7 +95,7 @@ try {
                                 $adapter=Get-SetteePlatform -Id $entry.Source.adapter
                                 @{index=$entry.Index;name=$entry.Source.name;process=$adapter.ProcessName;role=$entry.Role;auto=($(if($entry.Role -eq 'game'){$entry.Source.settings.autoDetect}else{$true}))}
                             })
-                            Json-Response $stream @{ok=$true;plan=@{profile=$plan.Profile;entries=$panes}}
+                            Json-Response $stream @{ok=$true;plan=@{profile=$plan.Profile;entries=$panes;compatibility=($workspace.windowMode -eq 'compatibility')}}
                             continue
                         }
                         $script=Join-Path $PSScriptRoot 'Start-Settee.ps1'

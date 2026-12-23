@@ -15,7 +15,7 @@ using Microsoft.Web.WebView2.WinForms;
 internal sealed class DesktopApp : Form {
     public sealed class Profile {public string id,name,layout;public int ratio;public string[] panes;}
     public sealed class Entry {public int index;public string name,process,role;public bool auto;}
-    public sealed class Plan {public Profile profile;public Entry[] entries;}
+    public sealed class Plan {public Profile profile;public Entry[] entries;public bool compatibility;}
     public sealed class MessageData {public string action,theme;public Plan plan;}
     sealed class Pane {
         public Entry Entry;public Panel Panel;public Label Label;public NativeDock.Attachment Dock;
@@ -40,6 +40,7 @@ internal sealed class DesktopApp : Form {
     Process server;string url,session;
     Plan plan;bool playing,fullscreen,escapeHeld,closing,manualHeld,smokeDone;
     Rectangle normalBounds;FormWindowState normalState;
+    IntPtr lastForeground;bool groupForeground;
 
     DesktopApp(string baseDir,string testFile) {
         root=baseDir;smokeFile=testFile;
@@ -192,12 +193,12 @@ internal sealed class DesktopApp : Form {
         int n=p.profile.layout=="single"?1:p.profile.layout=="grid"?4:2;
         if(p.profile.panes==null||p.profile.panes.Length!=n||p.profile.ratio<25||p.profile.ratio>75||p.entries.Any(x=>x.index<0||x.index>=n||!Regex.IsMatch(x.process??"","^[A-Za-z0-9_.-]+$")))throw new Exception("Invalid pane configuration.");
         if(plan!=null){
-            if(plan.profile.id==p.profile.id){ShowGame();EnterFullscreen();return;}
+            if(plan.profile.id==p.profile.id&&plan.compatibility==p.compatibility){ShowGame();EnterFullscreen();return;}
             if(MessageBox.Show("End the current session and start "+p.profile.name+"?","Settee",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
             EndSession(false);
         }
         // Each session has its own cancellation/status state. Source launch scripts do not create windows for Settee.
-        plan=p;session=Path.Combine(data,"sessions",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(session);Write(Path.Combine(session,"ready"),"ready");
+        plan=p;lastForeground=IntPtr.Zero;groupForeground=false;session=Path.Combine(data,"sessions",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(session);Write(Path.Combine(session,"ready"),"ready");
         sourceMenu.DropDownItems.Clear();
         for(int i=0;i<n;i++){
             Entry entry=p.entries.FirstOrDefault(x=>x.index==i);
@@ -212,7 +213,7 @@ internal sealed class DesktopApp : Form {
             }
         }
         ShowGame();EnterFullscreen();foreach(Pane pane in panes)if(pane.Entry!=null)StartPane(pane);
-        Log("Started profile "+p.profile.id+" with "+p.entries.Length+" sources.");
+        Log("Started profile "+p.profile.id+" with "+p.entries.Length+" sources; window mode="+(p.compatibility?"compatibility":"embedded"));
     }
     void LayoutPanes(){
         if(plan==null)return;
@@ -286,8 +287,8 @@ internal sealed class DesktopApp : Form {
                 if(candidate.Handle==p.Candidate)p.Stable++;else{p.Candidate=candidate.Handle;p.Stable=1;}
                 if(p.Stable>=3||pickManual){
                     if(p.Dock!=null){p.Dock.Detach(true);p.Dock=null;}
-                    p.Dock=new NativeDock.Attachment(candidate,p.Panel.Handle);
-                    if(p.Dock.Attach(Log)){p.Label.Visible=false;p.Dock.Fit(BoundsFor(p),true,Log);}
+                    p.Dock=new NativeDock.Attachment(candidate,p.Panel.Handle,plan.compatibility);
+                    if(p.Dock.Attach(Log)){p.Label.Visible=false;p.Dock.Fit(BoundsFor(p),true,Log);p.Dock.Raise();}
                     else p.Dock=null;
                     p.Stable=0;p.Candidate=IntPtr.Zero;
                     Log("Selected "+candidate.Name+" hwnd "+candidate.Handle+" from "+candidate.Rect.Width+"x"+candidate.Rect.Height);
@@ -297,7 +298,13 @@ internal sealed class DesktopApp : Form {
                 var state=Read(PaneFile(p,"status"));if(state.Length>0)p.Label.Text=p.Entry.name+"\n"+state;
             }
         }
-        if(!smokeDone&&!String.IsNullOrEmpty(smokeFile)&&panes.Count==2&&panes.All(p=>p.Dock!=null&&p.Dock.Embedded)){
+        IntPtr fg=NativeDock.GetForegroundWindow();
+        bool own=visible&&panes.Any(p=>p.Dock!=null&&!p.Dock.Embedded)&&ForegroundOwned();
+        if(own&&(!groupForeground||fg==Handle&&lastForeground!=Handle)){
+            foreach(Pane p in panes)if(p.Dock!=null)p.Dock.Raise();
+        }
+        groupForeground=own;lastForeground=fg;
+        if(!smokeDone&&!String.IsNullOrEmpty(smokeFile)&&panes.Count==2&&panes.All(p=>p.Dock!=null&&(p.Dock.Embedded!=plan.compatibility))){
             smokeDone=true;SmokeEscapeAndNavigation();
         }
     }
@@ -313,7 +320,7 @@ internal sealed class DesktopApp : Form {
             keybd_event(0x1b,0,0,UIntPtr.Zero);await Task.Delay(40);keybd_event(0x1b,0,2,UIntPtr.Zero);
             for(int i=0;i<40&&fullscreen;i++)await Task.Delay(50);
             if(fullscreen||!header.Visible||FormBorderStyle!=FormBorderStyle.Sizable)throw new Exception("Escape failed to reveal the native menu.");
-            if(panes.Any(p=>p.Dock==null||!p.Dock.Embedded))throw new Exception("Escape lost an embedded client.");
+            if(panes.Any(p=>p.Dock==null||p.Dock.Embedded==plan.compatibility))throw new Exception("Escape lost a client or changed its window mode.");
             Log("Escape restored the menu with both embedded clients intact.");
             Navigate("profiles");
             if(header.Visible)throw new Exception("Native menu remained visible in configuration.");
@@ -324,10 +331,20 @@ internal sealed class DesktopApp : Form {
                 if(i==29)throw new Exception("HTML navigation or session controls failed.");
                 await Task.Delay(100);
             }
-            if(panes.Any(p=>NativeDock.IsWindowVisible(p.Dock.Target.Handle)))throw new Exception("Embedded clients remained visible in settings.");
+            for(int i=0;i<40&&panes.Any(p=>NativeDock.IsWindowVisible(p.Dock.Target.Handle));i++)await Task.Delay(50);
+            if(panes.Any(p=>NativeDock.IsWindowVisible(p.Dock.Target.Handle)))throw new Exception("Clients remained visible in settings.");
             await core.ExecuteScriptAsync("document.getElementById('resume-game').click()");
             for(int i=0;i<40&&!fullscreen;i++)await Task.Delay(50);
             if(!fullscreen||!playing||header.Visible)throw new Exception("HTML Return to game did not restore fullscreen.");
+            if(plan.compatibility){
+                // Exercise whole-workspace minimise and restore with independent HWNDs.
+                ExitFullscreen();WindowState=FormWindowState.Minimized;
+                for(int i=0;i<40&&panes.Any(p=>NativeDock.IsWindowVisible(p.Dock.Target.Handle));i++)await Task.Delay(50);
+                if(panes.Any(p=>NativeDock.IsWindowVisible(p.Dock.Target.Handle)))throw new Exception("Minimising did not hide both overlays.");
+                WindowState=FormWindowState.Normal;Activate();
+                for(int i=0;i<40&&panes.Any(p=>!NativeDock.IsWindowVisible(p.Dock.Target.Handle));i++)await Task.Delay(50);
+                if(panes.Any(p=>!NativeDock.IsWindowVisible(p.Dock.Target.Handle)||NativeDock.GetParent(p.Dock.Target.Handle)==p.Panel.Handle))throw new Exception("Restoring lost an overlay or reparented it.");
+            }
             Write(smokeFile,"ready");
         }catch(Exception e){Log("Smoke test failed: "+e.ToString());}
     }

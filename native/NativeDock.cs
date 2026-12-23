@@ -24,6 +24,7 @@ internal static class NativeDock {
     [DllImport("user32.dll")] internal static extern bool IsIconic(IntPtr h);
     [DllImport("user32.dll")] internal static extern bool IsZoomed(IntPtr h);
     [DllImport("user32.dll")] internal static extern bool ShowWindow(IntPtr h,int cmd);
+    [DllImport("user32.dll")] internal static extern bool ShowWindowAsync(IntPtr h,int cmd);
     [DllImport("user32.dll")] internal static extern bool EnumWindows(EnumFn callback,IntPtr p);
     [DllImport("user32.dll")] internal static extern bool GetWindowRect(IntPtr h,out RECT r);
     [DllImport("user32.dll")] internal static extern bool GetClientRect(IntPtr h,out RECT r);
@@ -65,18 +66,26 @@ internal static class NativeDock {
     internal sealed class Attachment {
         public readonly Candidate Target;public readonly IntPtr Pane;public bool Embedded,FallbackHidden;
         readonly int style,exStyle;readonly RECT bounds;
-        public Attachment(Candidate c,IntPtr pane){Target=c;Pane=pane;style=GetWindowLong(c.Handle,GWL_STYLE);exStyle=GetWindowLong(c.Handle,GWL_EXSTYLE);GetWindowRect(c.Handle,out bounds);}
+        readonly bool compatibility;bool framePending;Rectangle lastRequested;DateTime nextRetry;
+        public Attachment(Candidate c,IntPtr pane,bool compatibilityMode=false){Target=c;Pane=pane;compatibility=compatibilityMode;style=GetWindowLong(c.Handle,GWL_STYLE);exStyle=GetWindowLong(c.Handle,GWL_EXSTYLE);GetWindowRect(c.Handle,out bounds);}
         public bool Alive {get{return MatchesProcess(Target.Handle,Target.Name,Target.Pid);}}
         public bool Attach(Action<string> log) {
             if(!Alive||!IsWindow(Pane))return false;
             IntPtr h=Target.Handle;
-            if(IsZoomed(h)||IsIconic(h))ShowWindow(h,9);
+            if(IsZoomed(h)||IsIconic(h)){if(compatibility)ShowWindowAsync(h,9);else ShowWindow(h,9);}
+            framePending=true;nextRetry=DateTime.MinValue;
+            if(compatibility){
+                // No SetParent, ownership changes, input hooks, or input queue attachment.
+                SetWindowLong(h,GWL_STYLE,unchecked((int)((uint)style&~WS_FRAME)));
+                log("Compatibility overlay: independent "+Target.Name+" hwnd "+h);
+                return true;
+            }
             if(!AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(h),GetWindowDpiAwarenessContext(Pane)))log("DPI contexts differ; attempting native embedding.");
             SetWindowLong(h,GWL_STYLE,unchecked((int)(((uint)style&~(WS_POPUP|WS_FRAME))|WS_CHILD)));
             SetWindowLong(h,GWL_EXSTYLE,unchecked((int)((uint)exStyle&~WS_APPWINDOW)));
             SetParent(h,Pane);
             Embedded=GetParent(h)==Pane;
-            if(!Embedded){int error=Marshal.GetLastWin32Error();RestoreStyles();log("SetParent failed ("+error+"); using compatibility placement.");}
+            if(!Embedded){int error=Marshal.GetLastWin32Error();RestoreStyles();SetWindowLong(h,GWL_STYLE,unchecked((int)((uint)style&~WS_FRAME)));log("SetParent failed ("+error+"); using compatibility placement.");}
             else log("Embedded "+Target.Name+" hwnd "+h+" into pane "+Pane);
             return true;
         }
@@ -91,27 +100,40 @@ internal static class NativeDock {
             if(Embedded) {
                 RECT r;if(!GetClientRect(Pane,out r)||r.Width<1||r.Height<1)return;
                 RECT actual;GetWindowRect(h,out actual);
-                if(actual.Width!=r.Width||actual.Height!=r.Height||actual.Left!=screenBounds.Left||actual.Top!=screenBounds.Top)
-                    SetWindowPos(h,IntPtr.Zero,0,0,r.Width,r.Height,0x34);
+                if(framePending||actual.Width!=r.Width||actual.Height!=r.Height||actual.Left!=screenBounds.Left||actual.Top!=screenBounds.Top){
+                    if(!ShouldFit(screenBounds))return;
+                    // Only request frame recalculation when the style initially changes.
+                    SetWindowPos(h,IntPtr.Zero,0,0,r.Width,r.Height,0x4014u|(framePending?0x20u:0u));
+                    framePending=false;
+                }
                 return;
             }
-            if(!visible){if(!FallbackHidden){ShowWindow(h,0);FallbackHidden=true;}return;}
-            if(FallbackHidden){ShowWindow(h,4);FallbackHidden=false;}
+            if(!visible){if(!FallbackHidden){ShowWindowAsync(h,0);FallbackHidden=true;}return;}
+            if(FallbackHidden){ShowWindowAsync(h,4);FallbackHidden=false;framePending=true;}
             RECT curr;GetWindowRect(h,out curr);
-            if(curr.Left!=screenBounds.Left||curr.Top!=screenBounds.Top||curr.Width!=screenBounds.Width||curr.Height!=screenBounds.Height){
-                SetWindowLong(h,GWL_STYLE,unchecked((int)((uint)style&~WS_FRAME)));
-                bool ok=SetWindowPos(h,IntPtr.Zero,screenBounds.X,screenBounds.Y,screenBounds.Width,screenBounds.Height,0x30);
+            if(framePending||curr.Left!=screenBounds.Left||curr.Top!=screenBounds.Top||curr.Width!=screenBounds.Width||curr.Height!=screenBounds.Height){
+                if(!ShouldFit(screenBounds))return;
+                bool ok=SetWindowPos(h,IntPtr.Zero,screenBounds.X,screenBounds.Y,screenBounds.Width,screenBounds.Height,0x4214u|(framePending?0x20u:0u));
+                framePending=false;
                 if(!ok)log("Compatibility placement failed: "+Marshal.GetLastWin32Error());
             }
+        }
+        bool ShouldFit(Rectangle requested){
+            if(!framePending&&requested==lastRequested&&DateTime.UtcNow<nextRetry)return false;
+            lastRequested=requested;nextRetry=DateTime.UtcNow.AddMilliseconds(1000);return true;
+        }
+        public void Raise(){
+            // Raise only on a group foreground transition, never continuously or topmost.
+            if(!Embedded&&!FallbackHidden&&Alive)SetWindowPos(Target.Handle,IntPtr.Zero,0,0,0,0,0x4213);
         }
         public void Detach(bool restoreBounds) {
             if(!Alive)return;
             IntPtr h=Target.Handle;
             if(GetParent(h)==Pane)SetParent(h,IntPtr.Zero);
             RestoreStyles();
-            if(FallbackHidden)ShowWindow(h,4);
-            if(restoreBounds)SetWindowPos(h,IntPtr.Zero,bounds.Left,bounds.Top,bounds.Width,bounds.Height,0x34);
-            else SetWindowPos(h,IntPtr.Zero,0,0,0,0,0x37);
+            if(FallbackHidden)ShowWindowAsync(h,4);
+            if(restoreBounds)SetWindowPos(h,IntPtr.Zero,bounds.Left,bounds.Top,bounds.Width,bounds.Height,compatibility?0x4234u:0x34u);
+            else SetWindowPos(h,IntPtr.Zero,0,0,0,0,compatibility?0x4237u:0x37u);
             Embedded=false;
         }
         public void Close(){if(Alive){Detach(false);PostMessage(Target.Handle,0x10,IntPtr.Zero,IntPtr.Zero);}}

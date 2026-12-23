@@ -12,6 +12,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Dock test compilation failed.' }
 & (Join-Path $build 'Settee.DockTest.exe') (Join-Path $build 'Settee.WindowTestHost.exe')
 if ($LASTEXITCODE -ne 0) { throw 'Dock test failed.' }
 # Exercise the actual packaged WebView2 desktop window, not a regular browser.
+foreach ($mode in 'embedded','compatibility') {
 $temp=Join-Path ([IO.Path]::GetTempPath()) ('settee-desktop-'+[guid]::NewGuid().ToString('N'))
 $old=$env:LOCALAPPDATA
 $app=$null
@@ -27,7 +28,7 @@ try {
     Copy-Item (Join-Path $build 'Settee.WindowTestHost.exe') $xbox
     Copy-Item (Join-Path $build 'Settee.WindowTestHost.exe') $pc
     $dataDir=Join-Path $env:LOCALAPPDATA 'Settee';New-Item -ItemType Directory -Force $dataDir | Out-Null
-    @{schemaVersion=2;theme='arcade';sources=@(@{id='xbox';name='Xbox test';adapter='greenlight';settings=@{executablePath=$xbox;consoleId='';borderless=$true}},@{id='pc';name='PC test';adapter='geforcenow';settings=@{executablePath=$pc;autoDetect=$true;timeoutMinutes=1}});profiles=@(@{id='together';name='Desktop test';layout='side';ratio=50;panes=@('xbox','pc')});defaultProfileId='together'} | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $dataDir 'workspace.json') -Encoding UTF8
+    @{schemaVersion=2;theme='arcade';windowMode=$mode;sources=@(@{id='xbox';name='Xbox test';adapter='greenlight';settings=@{executablePath=$xbox;consoleId='';borderless=$true}},@{id='pc';name='PC test';adapter='geforcenow';settings=@{executablePath=$pc;autoDetect=$true;timeoutMinutes=1}});profiles=@(@{id='together';name='Desktop test';layout='side';ratio=50;panes=@('xbox','pc')});defaultProfileId='together'} | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $dataDir 'workspace.json') -Encoding UTF8
     $marker=Join-Path $temp 'ready' 
     $app=Start-Process (Join-Path $stage 'Settee.exe') -ArgumentList @('--smoke',('"'+$marker+'"')) -PassThru
     $until=(Get-Date).AddSeconds(50)
@@ -46,10 +47,12 @@ try {
         if(-not $remaining.Count){break};Start-Sleep -Milliseconds 200
     } until ((Get-Date) -ge $until)
     if($remaining.Count){throw 'Closing the desktop did not close its synthetic clients.'}
-    Write-Host 'Native desktop rendered the default profile, launched/embedded both clients, revealed the Windows menu using Escape, navigated to settings, resumed fullscreen and closed both clients.' 
+    Write-Host "Native desktop mode $mode rendered the default profile, launched both clients, revealed the Windows menu using Escape, navigated to settings, resumed fullscreen and closed both clients." 
 } finally {
     if($app -and -not $app.HasExited){$app.Kill()}
     Get-Process -Name 'GeForceNOW','Greenlight' -ErrorAction SilentlyContinue | Where-Object {try{$_.Path -like "$stage*"}catch{$false}} | Stop-Process -Force -ErrorAction SilentlyContinue
     $env:LOCALAPPDATA=$old
     Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 }

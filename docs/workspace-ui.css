@@ -30,3 +30,5 @@ header .nav:hover:not(.active){color:var(--text);background:var(--panel2)}
 .session-actions button{font-size:13px;white-space:nowrap}
 @media(max-width:700px){header{padding:16px;gap:12px;min-height:80px}header .nav{min-width:0;padding:7px 11px}.brand-icon{width:36px;height:36px}.session-actions:not([hidden]){width:100%;justify-content:flex-end}}
 @media(max-width:400px){header nav{margin-left:0}.brand{width:100%}}
+
+.window-settings{margin-bottom:30px}.window-settings select{max-width:450px}
