@@ -10,6 +10,12 @@ Settee is a free, open-source, local-first Windows gaming launcher that lets you
 
 Licensed under [MIT](LICENSE). Everyone is welcome to use, fork and contribute to Settee.
 
+## See Settee in action
+
+[![Actual Dune: Awakening gameplay: Xbox Remote Play and GeForce NOW side by side](docs/media/demo.gif)](https://mtaylor.github.io/settee/#demo)
+
+Two independent sessions, each with its own controller, on one TV. [Watch the full-quality video](https://mtaylor.github.io/settee/media/demo.mp4).
+
 ## What you can do
 
 - Arrange independent gaming clients in single, side-by-side, top-and-bottom and four-pane layouts.
