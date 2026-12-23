@@ -31,14 +31,6 @@ internal sealed class DesktopApp : Form {
     readonly ToolStripMenuItem resume=new ToolStripMenuItem("Return to game"), full=new ToolStripMenuItem("Full screen"), end=new ToolStripMenuItem("End session");
     readonly ToolStripMenuItem sourceMenu=new ToolStripMenuItem("Sources"), sessionMenu=new ToolStripMenuItem("Session");
     readonly Timer escapeTimer=new Timer();
-    IntPtr keyboardHook;
-    bool escapeCaptured;
-    delegate IntPtr KeyboardProc(int code,IntPtr message,IntPtr data);
-    KeyboardProc keyboardProc;
-    [DllImport("user32.dll",SetLastError=true)] static extern IntPtr SetWindowsHookEx(int id,KeyboardProc proc,IntPtr module,uint thread);
-    [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr hook);
-    [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hook,int code,IntPtr message,IntPtr data);
-    [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x,int y);
     [DllImport("user32.dll")] static extern void mouse_event(uint flags,uint dx,uint dy,uint data,UIntPtr extra);
     [DllImport("user32.dll")] static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr extra);
@@ -69,34 +61,16 @@ internal sealed class DesktopApp : Form {
         header.BringToFront();UpdateHeader();
         games.Resize+=delegate{LayoutPanes();};
         timer.Interval=200;timer.Tick+=delegate{Tick();};
-        escapeTimer.Interval=25;escapeTimer.Tick+=delegate{PollEscape();};
-        Shown+=async delegate{InstallEscapeHook();await Initialise();};
+        escapeTimer.Interval=15;escapeTimer.Tick+=delegate{PollEscape();};
+        Shown+=async delegate{await Initialise();};
     }
-    // Only handle Escape for this application's fullscreen session. Other applications
-    // continue to receive normal keyboard input; no other key is captured or stored.
-    void InstallEscapeHook(){
-        keyboardProc=OnKeyboard;
-        keyboardHook=SetWindowsHookEx(13,keyboardProc,GetModuleHandle(null),0);
-        if(keyboardHook==IntPtr.Zero)Log("Escape hook unavailable; using rapid scoped polling.");
-        escapeTimer.Start();
-    }
-    IntPtr OnKeyboard(int code,IntPtr message,IntPtr data){
-        if(code>=0&&Marshal.ReadInt32(data)==0x1b){
-            int msg=message.ToInt32();bool down=msg==0x100||msg==0x104,up=msg==0x101||msg==0x105;
-            if(up&&escapeCaptured){escapeCaptured=false;return new IntPtr(1);}
-            if(down&&escapeCaptured)return new IntPtr(1);
-            if(down&&fullscreen&&!closing&&ForegroundOwned()){
-                escapeCaptured=true;
-                BeginInvoke(new Action(()=>ExitFullscreen()));
-                return new IntPtr(1);
-            }
-        }
-        return CallNextHookEx(keyboardHook,code,message,data);
-    }
+    // Poll only Escape during fullscreen. Never install a system-wide keyboard
+    // hook: a blocked UI thread must not delay input delivery to other apps.
     void PollEscape(){
         bool pressed=(NativeDock.GetAsyncKeyState(0x1b)&0x8000)!=0;
-        if(pressed&&!escapeHeld&&fullscreen&&ForegroundOwned())ExitFullscreen();
+        bool justPressed=pressed&&!escapeHeld;
         escapeHeld=pressed;
+        if(justPressed&&fullscreen&&!closing&&ForegroundOwned())ExitFullscreen();
     }
     protected override bool ProcessCmdKey(ref Message msg,Keys keyData){
         if(keyData==Keys.Escape&&fullscreen){ExitFullscreen();return true;}
@@ -183,10 +157,11 @@ internal sealed class DesktopApp : Form {
         WindowState=FormWindowState.Normal;FormBorderStyle=FormBorderStyle.None;
         Bounds=Screen.FromControl(this).Bounds;
         fullscreen=true;header.Visible=false;LayoutPanes();
+        escapeHeld=(NativeDock.GetAsyncKeyState(0x1b)&0x8000)!=0;escapeTimer.Start();
     }
     void ExitFullscreen(){
         if(!fullscreen)return;
-        fullscreen=false;FormBorderStyle=FormBorderStyle.Sizable;Bounds=normalBounds;WindowState=normalState;header.Visible=true;LayoutPanes();
+        escapeTimer.Stop();fullscreen=false;FormBorderStyle=FormBorderStyle.Sizable;Bounds=normalBounds;WindowState=normalState;header.Visible=true;LayoutPanes();
     }
     void UpdateHeader(){
         bool active=plan!=null;
@@ -329,7 +304,7 @@ internal sealed class DesktopApp : Form {
         }catch(Exception e){Log("Smoke test failed: "+e.ToString());}
     }
     protected override void OnFormClosing(FormClosingEventArgs e){
-        if(!closing){closing=true;timer.Stop();escapeTimer.Stop();if(keyboardHook!=IntPtr.Zero){UnhookWindowsHookEx(keyboardHook);keyboardHook=IntPtr.Zero;}EndSession(true);if(server!=null&&!server.HasExited)try{server.Kill();}catch{}}
+        if(!closing){closing=true;timer.Stop();escapeTimer.Stop();EndSession(true);if(server!=null&&!server.HasExited)try{server.Kill();}catch{}}
         base.OnFormClosing(e);
     }
     [STAThread] static void Main(string[] args){

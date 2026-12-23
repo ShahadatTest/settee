@@ -41,7 +41,7 @@ try {
     $catalog=@(Get-SetteePlatformCatalog)
     if ($ReadyFile) { Set-Content -LiteralPath $ReadyFile -Value "$origin$prefix" -Encoding ascii }
     if (-not $NoBrowser) { Start-Process "$origin${prefix}configure.html" }
-    Write-Host 'Settee v0.3.2 - Profiles and Sources. No games will start until you select Play.'
+    Write-Host 'Settee v0.3.3 - Profiles and Sources. No games will start until you select Play.'
     Write-Host 'Configuration is open in your browser. Use Close when finished.'
     Write-ConfigLog 'Local configuration server started.'
     $closed=$false; $idle=(Get-Date).AddMinutes(30)

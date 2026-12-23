@@ -1,6 +1,11 @@
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $build=Join-Path $root 'build\native'
+# A global low-level hook on the desktop UI thread can stall unrelated applications.
+# Prevent its accidental reintroduction in the desktop input path.
+if ((Get-Content (Join-Path $root 'native\DesktopApp.cs') -Raw) -match 'SetWindowsHookEx|WH_KEYBOARD_LL') {
+    throw 'Global keyboard hooks must not be used in the desktop input path.'
+}
 $csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 & $csc /nologo /target:exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/out:$build\Settee.DockTest.exe" (Join-Path $root 'native\NativeDock.cs') (Join-Path $root 'native\DockTest.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Dock test compilation failed.' }
