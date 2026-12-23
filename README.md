@@ -9,15 +9,15 @@ Settee is a local-first Windows launcher that arranges independent gaming source
 ## Get started
 
 1. Install [Greenlight](https://github.com/unknownskl/greenlight) and/or [GeForce NOW](https://www.nvidia.com/geforce-now/download/) separately.
-2. Install [Settee](https://github.com/mtaylor/settee/releases) or extract the portable ZIP.
+2. Install [Settee](https://github.com/mtaylor/settee/releases) or extract the portable ZIP. The interactive installer offers to launch Settee when setup completes (enabled by default).
 3. Open **Settee** from Start, or run **Settee.exe** in the portable folder. Your default profile is displayed first.
 4. Choose **Settings** to select one of six arcade themes and configure sources and **Profiles** to create or edit layouts.
-5. Select **Play** to enter fullscreen. Each source opens independently and is docked into its assigned pane. Press **Esc** to reveal the native title bar and menu; use the fullscreen button to hide them again. The source menu provides open/reconnect and close controls.
+5. Select **Play** to enter fullscreen. Each source opens independently and is docked into its assigned pane. Press **Esc** to reveal the standard Windows title bar and menu; use the fullscreen button to hide them again. The source menu provides open/reconnect and close controls.
 6. Choose **Profiles** or **Settings** during gameplay without ending the session; **Return to game** resumes it. **End session** or closing Settee requests graceful closure of the selected clients.
 
 Settee is a single x64 Windows desktop application with a local WebView2 configuration interface. The private loopback configuration bridge is started and stopped by the desktop process; no external browser is needed. The default profile and source settings are persisted as before. The Microsoft Edge WebView2 Runtime must be installed (normally included with Windows 11; available from [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/)). No Electron or external GFNWindowMover is needed.
 
-Native Win32 child-window embedding is attempted first for both platforms. If SetParent fails, Settee requests conventional borderless placement as a compatibility fallback; that client may still have its own taskbar entry. GeForce NOW window detection no longer requires a fullscreen or foreground streaming window, and follows a replacement window when one appears. Esc may also be received by the focused game. Actual third-party game rendering and controller behavior under cross-process embedding still require live testing; DPI mode changes may affect some clients.
+Native Win32 child-window embedding is attempted first for both platforms. If SetParent fails, Settee requests conventional borderless placement as a compatibility fallback; that client may still have its own taskbar entry. GeForce NOW window detection no longer requires a fullscreen or foreground streaming window, and follows a replacement window when one appears. Escape is intercepted when Settee owns the foreground fullscreen session; if the native key hook is unavailable, a scoped polling fallback may also let the game receive Escape. Actual third-party game rendering and controller behavior under cross-process embedding still require live testing; DPI mode changes may affect some clients.
 
 ## Sources and profiles
 
@@ -56,7 +56,7 @@ powershell -NoProfile -File .\tests\Profile.Tests.ps1
 powershell -NoProfile -File .\tests\Workspace.Tests.ps1
 powershell -NoProfile -File .\tests\NativeMover.Tests.ps1
 node --test tests/config.test.js tests/workspace.test.js
-powershell -NoProfile -File .\scripts\Build.ps1 -Version 0.3.1
+powershell -NoProfile -File .\scripts\Build.ps1 -Version 0.3.2
 ```
 
 GitHub Actions compiles and tests PowerShell, runs JS tests and builds an Inno Setup installer, portable ZIP and SHA-256 checksums. Version tags publish preview releases automatically. GitHub Pages is prepared but disabled until the repository is made public. No third-party binaries are redistributed.

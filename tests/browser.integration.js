@@ -31,7 +31,14 @@ test('real browser saves profiles, plays, saves again and persists across reload
   await page.getByRole('heading',{name:'Saved after Play'}).waitFor();
   assert.equal((await fs.readFile(marker,'utf8')).trim(),'together');
   await page.getByRole('button',{name:'Settings',exact:true}).click();
+  const before=await page.locator('.theme-settings').boundingBox();
   await page.getByRole('button',{name:'Neon Arcade',exact:true}).click();
+  await page.getByText('Saved.',{exact:true}).waitFor();
+  assert.equal(await page.locator('#toast').evaluate(e=>getComputedStyle(e).position),'fixed');
+  const after=await page.locator('.theme-settings').boundingBox();
+  assert.deepEqual(after,before,'Toast caused layout movement');
+  await page.getByRole('button',{name:'Dismiss notification'}).click();
+  assert.equal(await page.locator('#toast').isVisible(),false);
   await page.getByRole('button',{name:'Neon Arcade',exact:true}).waitFor();
   await page.waitForFunction(()=>document.documentElement.dataset.theme==='neon');
   await page.reload();
@@ -40,6 +47,16 @@ test('real browser saves profiles, plays, saves again and persists across reload
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   assert.equal(await page.getByRole('button',{name:'Neon Arcade',exact:true}).getAttribute('aria-pressed'),'true');
 
+  await page.getByRole('button',{name:'Profiles',exact:true}).click();
+  await page.getByRole('button',{name:'Edit',exact:true}).first().click();
+  await page.getByLabel('Profile name').fill('');
+  const formBefore=await page.locator('.editor').boundingBox();
+  await page.getByRole('button',{name:'Save profile'}).click();
+  await page.getByText('Enter a profile name.',{exact:true}).waitFor();
+  await delay(3800);
+  assert.equal(await page.locator('#toast').isVisible(),true,'Error toast disappeared without dismissal');
+  assert.deepEqual(await page.locator('.editor').boundingBox(),formBefore,'Error toast moved editor');
+  await page.getByRole('button',{name:'Dismiss notification'}).click();
   await page.getByRole('button',{name:'Close',exact:true}).click();
   await page.getByRole('heading',{name:'Configuration closed'}).waitFor();
  }finally{

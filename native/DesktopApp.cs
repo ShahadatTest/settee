@@ -5,6 +5,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
@@ -26,9 +27,21 @@ internal sealed class DesktopApp : Form {
     readonly JavaScriptSerializer json=new JavaScriptSerializer();
     readonly WebView2 web=new WebView2();
     readonly Panel games=new Panel();
-    readonly ToolStrip header=new ToolStrip();
-    readonly ToolStripButton resume=new ToolStripButton("Return to game"), full=new ToolStripButton("Full screen"), end=new ToolStripButton("End session");
-    readonly ToolStripDropDownButton sourceMenu=new ToolStripDropDownButton("Sources");
+    readonly MenuStrip header=new MenuStrip();
+    readonly ToolStripMenuItem resume=new ToolStripMenuItem("Return to game"), full=new ToolStripMenuItem("Full screen"), end=new ToolStripMenuItem("End session");
+    readonly ToolStripMenuItem sourceMenu=new ToolStripMenuItem("Sources"), sessionMenu=new ToolStripMenuItem("Session");
+    readonly Timer escapeTimer=new Timer();
+    IntPtr keyboardHook;
+    bool escapeCaptured;
+    delegate IntPtr KeyboardProc(int code,IntPtr message,IntPtr data);
+    KeyboardProc keyboardProc;
+    [DllImport("user32.dll",SetLastError=true)] static extern IntPtr SetWindowsHookEx(int id,KeyboardProc proc,IntPtr module,uint thread);
+    [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr hook);
+    [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hook,int code,IntPtr message,IntPtr data);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x,int y);
+    [DllImport("user32.dll")] static extern void mouse_event(uint flags,uint dx,uint dy,uint data,UIntPtr extra);
+    [DllImport("user32.dll")] static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr extra);
     readonly Timer timer=new Timer();
     readonly List<Pane> panes=new List<Pane>();
     Process server;string url,session;
@@ -41,14 +54,14 @@ internal sealed class DesktopApp : Form {
         Directory.CreateDirectory(data);log=Path.Combine(data,"launcher.log");
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="Settee";StartPosition=FormStartPosition.CenterScreen;Size=new Size(1100,760);MinimumSize=new Size(640,440);
         AutoScaleMode=AutoScaleMode.None;BackColor=Color.FromArgb(20,22,25);ForeColor=Color.White;
-        header.GripStyle=ToolStripGripStyle.Hidden;header.BackColor=Color.FromArgb(35,38,43);header.ForeColor=Color.White;
-        header.RenderMode=ToolStripRenderMode.Professional;header.Padding=new Padding(8,4,8,4);
-        header.Items.Add(new ToolStripLabel("settee.",File.Exists(Path.Combine(root,"Settee.mono.png"))?Image.FromFile(Path.Combine(root,"Settee.mono.png")):Icon.ToBitmap()));
-        header.Items.Add(new ToolStripSeparator());
-        header.Items.Add(new ToolStripButton("Profiles",null,delegate{Navigate("profiles");}));
-        header.Items.Add(new ToolStripButton("Settings",null,delegate{Navigate("sources");}));
-        header.Items.Add(resume);header.Items.Add(sourceMenu);header.Items.Add(end);header.Items.Add(full);
+        header.RenderMode=ToolStripRenderMode.System;
+        header.BackColor=SystemColors.MenuBar;header.ForeColor=SystemColors.MenuText;
+        header.Items.Add(new ToolStripMenuItem("Profiles",null,delegate{Navigate("profiles");}));
+        header.Items.Add(new ToolStripMenuItem("Settings",null,delegate{Navigate("sources");}));
+        sessionMenu.DropDownItems.AddRange(new ToolStripItem[]{resume,sourceMenu,new ToolStripSeparator(),end});
+        header.Items.Add(sessionMenu);header.Items.Add(full);
         full.Alignment=ToolStripItemAlignment.Right;
+        MainMenuStrip=header;
         resume.Click+=delegate{ShowGame();};end.Click+=delegate{EndSession(true);Navigate("profiles");};full.Click+=delegate{if(plan!=null){ShowGame();EnterFullscreen();}};
         web.Dock=DockStyle.Fill;web.DefaultBackgroundColor=BackColor;
         games.Dock=DockStyle.Fill;games.BackColor=BackColor;games.Visible=false;
@@ -56,7 +69,38 @@ internal sealed class DesktopApp : Form {
         header.BringToFront();UpdateHeader();
         games.Resize+=delegate{LayoutPanes();};
         timer.Interval=200;timer.Tick+=delegate{Tick();};
-        Shown+=async delegate{await Initialise();};
+        escapeTimer.Interval=25;escapeTimer.Tick+=delegate{PollEscape();};
+        Shown+=async delegate{InstallEscapeHook();await Initialise();};
+    }
+    // Only handle Escape for this application's fullscreen session. Other applications
+    // continue to receive normal keyboard input; no other key is captured or stored.
+    void InstallEscapeHook(){
+        keyboardProc=OnKeyboard;
+        keyboardHook=SetWindowsHookEx(13,keyboardProc,GetModuleHandle(null),0);
+        if(keyboardHook==IntPtr.Zero)Log("Escape hook unavailable; using rapid scoped polling.");
+        escapeTimer.Start();
+    }
+    IntPtr OnKeyboard(int code,IntPtr message,IntPtr data){
+        if(code>=0&&Marshal.ReadInt32(data)==0x1b){
+            int msg=message.ToInt32();bool down=msg==0x100||msg==0x104,up=msg==0x101||msg==0x105;
+            if(up&&escapeCaptured){escapeCaptured=false;return new IntPtr(1);}
+            if(down&&escapeCaptured)return new IntPtr(1);
+            if(down&&fullscreen&&!closing&&ForegroundOwned()){
+                escapeCaptured=true;
+                BeginInvoke(new Action(()=>ExitFullscreen()));
+                return new IntPtr(1);
+            }
+        }
+        return CallNextHookEx(keyboardHook,code,message,data);
+    }
+    void PollEscape(){
+        bool pressed=(NativeDock.GetAsyncKeyState(0x1b)&0x8000)!=0;
+        if(pressed&&!escapeHeld&&fullscreen&&ForegroundOwned())ExitFullscreen();
+        escapeHeld=pressed;
+    }
+    protected override bool ProcessCmdKey(ref Message msg,Keys keyData){
+        if(keyData==Keys.Escape&&fullscreen){ExitFullscreen();return true;}
+        return base.ProcessCmdKey(ref msg,keyData);
     }
     void Log(string text){try{File.AppendAllText(log,DateTime.Now.ToString("s")+" [desktop] "+text+Environment.NewLine);}catch{}}
     static string Quote(string s){return "\""+s+"\"";}
@@ -146,7 +190,7 @@ internal sealed class DesktopApp : Form {
     }
     void UpdateHeader(){
         bool active=plan!=null;
-        resume.Visible=active&&!playing;end.Visible=active;sourceMenu.Visible=active;full.Visible=active;
+        sessionMenu.Visible=active;resume.Enabled=active&&!playing;end.Enabled=active;sourceMenu.Enabled=active;full.Visible=active;
         Text=active?"Settee — "+plan.profile.name:"Settee";
     }
     string PaneFile(Pane p,string ext){return Path.Combine(session,"pane-"+p.Entry.index+"."+ext);}
@@ -223,14 +267,11 @@ internal sealed class DesktopApp : Form {
     bool ForegroundOwned(){
         IntPtr fg=NativeDock.GetForegroundWindow();
         if(fg==Handle||NativeDock.GetAncestor(fg,2)==Handle)return true;
-        foreach(Pane p in panes)if(p.Dock!=null&&NativeDock.MatchesProcess(fg,p.Dock.Target.Name,p.Dock.Target.Pid))return true;
+        foreach(Pane p in panes){if(p.Dock!=null&&NativeDock.MatchesProcess(fg,p.Dock.Target.Name,p.Dock.Target.Pid))return true;if(p.Entry!=null&&!p.Closed&&NativeDock.MatchesProcess(fg,p.Entry.process))return true;}
         return false;
     }
     void Tick(){
         if(closing||plan==null)return;
-        bool escape=(NativeDock.GetAsyncKeyState(0x1b)&0x8000)!=0;
-        if(escape&&!escapeHeld&&fullscreen&&ForegroundOwned())ExitFullscreen();
-        escapeHeld=escape;
         bool manual=(NativeDock.GetAsyncKeyState(0x11)&0x8000)!=0&&(NativeDock.GetAsyncKeyState(0x12)&0x8000)!=0&&(NativeDock.GetAsyncKeyState(0x79)&0x8000)!=0;
         bool pickManual=manual&&!manualHeld;manualHeld=manual;
         bool visible=playing&&WindowState!=FormWindowState.Minimized;
@@ -264,15 +305,31 @@ internal sealed class DesktopApp : Form {
             }
         }
         if(!smokeDone&&!String.IsNullOrEmpty(smokeFile)&&panes.Count==2&&panes.All(p=>p.Dock!=null&&p.Dock.Embedded)){
-            smokeDone=true;
-            ExitFullscreen();Navigate("sources");
+            smokeDone=true;SmokeEscapeAndNavigation();
+        }
+    }
+    async void SmokeEscapeAndNavigation(){
+        try{
+            // This is only exercised by the isolated CI smoke test. Click an embedded
+            // client's pane and send a short real Escape press, not ExitFullscreen().
+            var point=BoundsFor(panes[1]);SetCursorPos(point.Left+point.Width/2,point.Top+point.Height/2);
+            mouse_event(0x0002,0,0,0,UIntPtr.Zero);mouse_event(0x0004,0,0,0,UIntPtr.Zero);
+            await Task.Delay(150);
+            if(!ForegroundOwned()){Activate();await Task.Delay(100);}
+            if(!ForegroundOwned())throw new Exception("Could not focus Settee or embedded client.");
+            keybd_event(0x1b,0,0,UIntPtr.Zero);await Task.Delay(40);keybd_event(0x1b,0,2,UIntPtr.Zero);
+            for(int i=0;i<40&&fullscreen;i++)await Task.Delay(50);
+            if(fullscreen||!header.Visible||FormBorderStyle!=FormBorderStyle.Sizable)throw new Exception("Escape failed to reveal the native menu.");
+            if(panes.Any(p=>p.Dock==null||!p.Dock.Embedded))throw new Exception("Escape lost an embedded client.");
+            Log("Escape restored the menu with both embedded clients intact.");
+            Navigate("sources");
             if(panes.Any(p=>NativeDock.IsWindowVisible(p.Dock.Target.Handle)))throw new Exception("Embedded clients remained visible in settings.");
             ShowGame();EnterFullscreen();
             Write(smokeFile,"ready");
-        }
+        }catch(Exception e){Log("Smoke test failed: "+e.ToString());}
     }
     protected override void OnFormClosing(FormClosingEventArgs e){
-        if(!closing){closing=true;timer.Stop();EndSession(true);if(server!=null&&!server.HasExited)try{server.Kill();}catch{}}
+        if(!closing){closing=true;timer.Stop();escapeTimer.Stop();if(keyboardHook!=IntPtr.Zero){UnhookWindowsHookEx(keyboardHook);keyboardHook=IntPtr.Zero;}EndSession(true);if(server!=null&&!server.HasExited)try{server.Kill();}catch{}}
         base.OnFormClosing(e);
     }
     [STAThread] static void Main(string[] args){

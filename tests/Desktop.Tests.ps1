@@ -41,7 +41,7 @@ try {
         if(-not $remaining.Count){break};Start-Sleep -Milliseconds 200
     } until ((Get-Date) -ge $until)
     if($remaining.Count){throw 'Closing the desktop did not close its synthetic clients.'}
-    Write-Host 'Native desktop rendered the default profile, launched/embedded both clients, navigated to settings, resumed fullscreen and closed both clients.' 
+    Write-Host 'Native desktop rendered the default profile, launched/embedded both clients, revealed the Windows menu using Escape, navigated to settings, resumed fullscreen and closed both clients.' 
 } finally {
     if($app -and -not $app.HasExited){$app.Kill()}
     Get-Process -Name 'GeForceNOW','Greenlight' -ErrorAction SilentlyContinue | Where-Object {try{$_.Path -like "$stage*"}catch{$false}} | Stop-Process -Force -ErrorAction SilentlyContinue

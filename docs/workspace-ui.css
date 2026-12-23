@@ -15,3 +15,6 @@
 .mini i{background:#7c818a}.active .mini i{background:#d7dae0}.source-icon{background:var(--panel2);color:var(--text)}.source-icon.game{background:var(--panel2)}
 #status{background:var(--panel2);color:var(--text)}.home-profile .screen{border-color:var(--line)}
 .theme-settings{margin-bottom:30px}.theme-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.theme-choice{text-align:left;display:grid;gap:8px;font-size:12px;padding:9px}.theme-choice.selected{border:2px solid var(--text);padding:8px}.theme-preview{height:52px;display:flex;padding:10px;gap:4px;border-radius:5px}.theme-preview i{display:block;flex:1;border-radius:4px}
+
+/* Overlay notifications never allocate layout space. */
+#toast[hidden]{display:none!important}#toast{position:fixed;z-index:100;right:20px;bottom:20px;max-width:min(420px,calc(100vw - 40px));display:flex;align-items:center;gap:12px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:12px 14px;box-shadow:0 6px 24px #0007}#toast.error{border-color:#e37b7b}#toast.error #status{color:#ffb6b6}#toast #status{padding:0;margin:0;background:transparent;color:var(--text);overflow-wrap:anywhere}#dismiss-toast{padding:1px 7px;font-size:20px;line-height:1.2;border:0;background:transparent;color:var(--muted)}.desktop header nav{visibility:hidden}

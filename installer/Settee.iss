@@ -1,6 +1,6 @@
 #define MyAppName "Settee"
 #ifndef AppVersion
-  #define AppVersion "0.3.1"
+  #define AppVersion "0.3.2"
 #endif
 
 [Setup]
@@ -50,6 +50,9 @@ Type: files; Name: "{group}\Configure Settee.lnk"
 [Icons]
 Name: "{group}\Settee"; Filename: "{app}\Settee.exe"; WorkingDir: "{app}"
 Name: "{autodesktop}\Settee"; Filename: "{app}\Settee.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\Settee.exe"; Description: "Launch Settee"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 function PrepareToInstall(var NeedsRestart: Boolean): String;

@@ -5,7 +5,13 @@ let W,plugins,themes=[],view=desktop?'home':'profiles',last='',busy=false;
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 const button=(label,fn,cls='')=>{const b=el('button',cls,label);b.type='button';b.onclick=()=>{if(!busy)Promise.resolve().then(fn).catch(e=>status(e.message,true))};return b};
 const clone=o=>JSON.parse(JSON.stringify(o)),uid=()=>crypto.randomUUID().replaceAll('-','');
-function status(msg='',error=false){$('status').textContent=msg;$('status').classList.toggle('error',error)}
+let toastTimeout;
+function status(msg='',error=false){
+ clearTimeout(toastTimeout);
+ $('status').textContent=msg;$('toast').classList.toggle('error',error);$('toast').hidden=!msg;
+ if(msg&&!error)toastTimeout=setTimeout(()=>status(''),3500);
+}
+$('dismiss-toast').onclick=()=>status('');
 async function api(route,body){let response;try{response=await fetch('api/'+route,body===undefined?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}catch(e){throw Error('Cannot connect to Settee. Restart the application. Your unsaved edits are still visible.')}const result=await response.json();if(!response.ok)throw Error(result.error||'Configuration request failed.');return result}
 let keepalive=setInterval(()=>{if(!busy)api('ping',{}).catch(()=>{})},60000);
 async function save(next){busy=true;try{W=(await api('save',next)).workspace;applyTheme();status('Saved.')}finally{busy=false}}
