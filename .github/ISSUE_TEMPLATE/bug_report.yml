@@ -1,0 +1,27 @@
+name: Compatibility issue
+description: Report a startup, placement, or game-window issue
+title: "[Compatibility]: "
+body:
+  - type: textarea
+    id: environment
+    attributes:
+      label: Windows and display setup
+      description: Include version, resolution, scaling, duplicated/extended monitor mode, Greenlight/GFN versions.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction steps and expected/actual behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: fallback
+    attributes:
+      label: Did the Ctrl+Alt+F10 fallback work?
+  - type: checkboxes
+    attributes:
+      label: Privacy
+      options:
+        - label: I removed console IDs, credentials, personal paths and any sensitive information.
+          required: true

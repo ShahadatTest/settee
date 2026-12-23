@@ -1,0 +1,9 @@
+dist/
+build/
+*.user
+*.log
+profile.json
+applications.json
+launcher.json
+couchsplit.json
+.DS_Store
