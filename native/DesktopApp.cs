@@ -39,7 +39,7 @@ internal sealed class DesktopApp : Form {
     readonly List<Pane> panes=new List<Pane>();
     Process server;string url,session;
     Plan plan;bool playing,fullscreen,escapeHeld,closing,manualHeld,smokeDone;
-    Rectangle normalBounds;FormWindowState normalState;
+    Rectangle normalBounds,compatibilityBounds;FormWindowState normalState;
     IntPtr lastForeground;bool groupForeground;
 
     DesktopApp(string baseDir,string testFile) {
@@ -159,16 +159,26 @@ internal sealed class DesktopApp : Form {
     }
     void Navigate(string page) {
         ExitFullscreen();
-        playing=false;games.Visible=false;web.Visible=true;web.BringToFront();header.BringToFront();UpdateHeader();
-        foreach(Pane p in panes)if(p.Dock!=null)p.Dock.Fit(BoundsFor(p),false,Log);
+        bool independent=plan!=null&&plan.compatibility;
+        if(!independent)playing=false;
+        games.Visible=false;web.Visible=true;web.BringToFront();header.BringToFront();UpdateHeader();
+        if(!independent)foreach(Pane p in panes)if(p.Dock!=null)p.Dock.Fit(BoundsFor(p),false,Log);
         if(web.CoreWebView2!=null)web.CoreWebView2.ExecuteScriptAsync("window.setteeNavigate && window.setteeNavigate("+json.Serialize(page)+")");
     }
     void ShowGame() {
         if(plan==null)return;
+        if(plan.compatibility){
+            // The configuration window stays normal, visible, and selectable in Alt-Tab.
+            playing=true;games.Visible=false;web.Visible=true;web.BringToFront();UpdateHeader();
+            foreach(Pane p in panes)if(p.Dock!=null){p.Dock.Fit(BoundsFor(p),WindowState!=FormWindowState.Minimized,Log);p.Dock.Raise();}
+            var target=panes.FirstOrDefault(p=>p.Dock!=null&&p.Entry.role=="game")??panes.FirstOrDefault(p=>p.Dock!=null);
+            if(target!=null)NativeDock.SetForegroundWindow(target.Dock.Target.Handle);
+            return;
+        }
         playing=true;web.Visible=false;games.Visible=true;games.BringToFront();if(header.Visible)header.BringToFront();LayoutPanes();UpdateHeader();
     }
     void EnterFullscreen(){
-        if(fullscreen||plan==null)return;
+        if(fullscreen||plan==null||plan.compatibility)return;
         normalBounds=Bounds;normalState=WindowState;
         WindowState=FormWindowState.Normal;FormBorderStyle=FormBorderStyle.None;
         Bounds=Screen.FromControl(this).Bounds;
@@ -181,7 +191,7 @@ internal sealed class DesktopApp : Form {
     }
     void UpdateHeader(){
         bool active=plan!=null;
-        header.Visible=active&&playing&&!fullscreen;
+        header.Visible=active&&playing&&!fullscreen&&!plan.compatibility;
         if(header.Visible)header.BringToFront();
         sessionMenu.Visible=active;end.Enabled=active;sourceMenu.Enabled=active;full.Visible=active;
         if(web.CoreWebView2!=null)web.CoreWebView2.ExecuteScriptAsync("window.setteeSetSession && window.setteeSetSession("+(active?"true":"false")+")");
@@ -198,7 +208,7 @@ internal sealed class DesktopApp : Form {
             EndSession(false);
         }
         // Each session has its own cancellation/status state. Source launch scripts do not create windows for Settee.
-        plan=p;lastForeground=IntPtr.Zero;groupForeground=false;session=Path.Combine(data,"sessions",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(session);Write(Path.Combine(session,"ready"),"ready");
+        plan=p;compatibilityBounds=Screen.FromControl(this).Bounds;lastForeground=IntPtr.Zero;groupForeground=false;session=Path.Combine(data,"sessions",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(session);Write(Path.Combine(session,"ready"),"ready");
         sourceMenu.DropDownItems.Clear();
         for(int i=0;i<n;i++){
             Entry entry=p.entries.FirstOrDefault(x=>x.index==i);
@@ -216,7 +226,7 @@ internal sealed class DesktopApp : Form {
         Log("Started profile "+p.profile.id+" with "+p.entries.Length+" sources; window mode="+(p.compatibility?"compatibility":"embedded"));
     }
     void LayoutPanes(){
-        if(plan==null)return;
+        if(plan==null||plan.compatibility)return;
         int w=games.ClientSize.Width,h=games.ClientSize.Height;if(w<1||h<1)return;
         int x=w*plan.profile.ratio/100,y=h*plan.profile.ratio/100;
         for(int i=0;i<panes.Count;i++){
@@ -231,7 +241,18 @@ internal sealed class DesktopApp : Form {
         }
         if(playing&&WindowState!=FormWindowState.Minimized)foreach(Pane p in panes)if(p.Dock!=null)p.Dock.Fit(BoundsFor(p),true,Log);
     }
-    Rectangle BoundsFor(Pane p){return p.Panel.RectangleToScreen(p.Panel.ClientRectangle);}
+    Rectangle BoundsFor(Pane p){
+        if(!plan.compatibility)return p.Panel.RectangleToScreen(p.Panel.ClientRectangle);
+        // Compatibility pane coordinates belong to the display, not the config window.
+        Rectangle d=compatibilityBounds;int w=d.Width,h=d.Height,i=panes.IndexOf(p);
+        int x=w*plan.profile.ratio/100,y=h*plan.profile.ratio/100;
+        switch(plan.profile.layout){
+            case "single":return d;
+            case "side":return i==0?new Rectangle(d.Left,d.Top,x,h):new Rectangle(d.Left+x,d.Top,w-x,h);
+            case "stack":return i==0?new Rectangle(d.Left,d.Top,w,y):new Rectangle(d.Left,d.Top+y,w,h-y);
+            default:int a=w/2,b=h/2;return new Rectangle(d.Left+(i%2==0?0:a),d.Top+(i/2==0?0:b),i%2==0?a:w-a,i/2==0?b:h-b);
+        }
+    }
     void StartPane(Pane p){
         if(p.Entry==null||p.Starting)return;
         p.Closed=false;p.Starting=true;p.NextScan=DateTime.MinValue;p.Stable=0;p.Candidate=IntPtr.Zero;
@@ -300,12 +321,13 @@ internal sealed class DesktopApp : Form {
         }
         IntPtr fg=NativeDock.GetForegroundWindow();
         bool own=visible&&panes.Any(p=>p.Dock!=null&&!p.Dock.Embedded)&&ForegroundOwned();
-        if(own&&(!groupForeground||fg==Handle&&lastForeground!=Handle)){
+        // In compatibility mode, foregrounding Settee must not raise games over it.
+        if(own&&(!groupForeground||lastForeground==Handle&&fg!=Handle)&&(!plan.compatibility||fg!=Handle)){
             foreach(Pane p in panes)if(p.Dock!=null)p.Dock.Raise();
         }
         groupForeground=own;lastForeground=fg;
         if(!smokeDone&&!String.IsNullOrEmpty(smokeFile)&&panes.Count==2&&panes.All(p=>p.Dock!=null&&(p.Dock.Embedded!=plan.compatibility))){
-            smokeDone=true;SmokeEscapeAndNavigation();
+            smokeDone=true;if(plan.compatibility)SmokeCompatibility();else SmokeEscapeAndNavigation();
         }
     }
     async void SmokeEscapeAndNavigation(){
@@ -336,15 +358,41 @@ internal sealed class DesktopApp : Form {
             await core.ExecuteScriptAsync("document.getElementById('resume-game').click()");
             for(int i=0;i<40&&!fullscreen;i++)await Task.Delay(50);
             if(!fullscreen||!playing||header.Visible)throw new Exception("HTML Return to game did not restore fullscreen.");
-            if(plan.compatibility){
-                // Exercise whole-workspace minimise and restore with independent HWNDs.
-                ExitFullscreen();WindowState=FormWindowState.Minimized;
-                for(int i=0;i<40&&panes.Any(p=>NativeDock.IsWindowVisible(p.Dock.Target.Handle));i++)await Task.Delay(50);
-                if(panes.Any(p=>NativeDock.IsWindowVisible(p.Dock.Target.Handle)))throw new Exception("Minimising did not hide both overlays.");
-                WindowState=FormWindowState.Normal;Activate();
-                for(int i=0;i<40&&panes.Any(p=>!NativeDock.IsWindowVisible(p.Dock.Target.Handle));i++)await Task.Delay(50);
-                if(panes.Any(p=>!NativeDock.IsWindowVisible(p.Dock.Target.Handle)||NativeDock.GetParent(p.Dock.Target.Handle)==p.Panel.Handle))throw new Exception("Restoring lost an overlay or reparented it.");
+            Write(smokeFile,"ready");
+        }catch(Exception e){Log("Smoke test failed: "+e.ToString());}
+    }
+    async void SmokeCompatibility(){
+        try{
+            var core=web.CoreWebView2;
+            if(fullscreen||!web.Visible||games.Visible||header.Visible||FormBorderStyle!=FormBorderStyle.Sizable)throw new Exception("Compatibility opened a fullscreen host instead of the normal configuration.");
+            for(int i=0;i<40;i++){
+                if(panes.All(p=>{NativeDock.RECT r;var expected=BoundsFor(p);return NativeDock.GetWindowRect(p.Dock.Target.Handle,out r)&&r.Left==expected.Left&&r.Top==expected.Top&&r.Width==expected.Width&&r.Height==expected.Height;}))break;
+                if(i==39)throw new Exception("Compatibility windows did not fill the display panes.");
+                await Task.Delay(50);
             }
+            Activate();await Task.Delay(300);
+            if(NativeDock.GetForegroundWindow()!=Handle)throw new Exception("Cannot foreground regular configuration while overlays run.");
+            await core.ExecuteScriptAsync("document.getElementById('nav-sources').click()");
+            for(int i=0;i<30;i++){
+                if(await core.ExecuteScriptAsync("document.querySelector('#view h1')?.textContent === 'Settings' && !document.getElementById('session-actions').hidden")=="true")break;
+                if(i==29)throw new Exception("Compatibility session controls missing.");
+                await Task.Delay(100);
+            }
+            if(panes.Any(p=>!NativeDock.IsWindowVisible(p.Dock.Target.Handle)||NativeDock.GetParent(p.Dock.Target.Handle)==p.Panel.Handle))throw new Exception("Compatibility configuration detached or hid an independent source.");
+            await core.ExecuteScriptAsync("document.getElementById('resume-game').click()");
+            await Task.Delay(200);
+            if(fullscreen||!web.Visible)throw new Exception("Compatibility resume changed the host window.");
+            WindowState=FormWindowState.Minimized;
+            for(int i=0;i<40&&panes.Any(p=>NativeDock.IsWindowVisible(p.Dock.Target.Handle));i++)await Task.Delay(50);
+            if(panes.Any(p=>NativeDock.IsWindowVisible(p.Dock.Target.Handle)))throw new Exception("Minimising did not hide both overlays.");
+            WindowState=FormWindowState.Normal;Activate();
+            for(int i=0;i<40&&panes.Any(p=>!NativeDock.IsWindowVisible(p.Dock.Target.Handle));i++)await Task.Delay(50);
+            if(panes.Any(p=>!NativeDock.IsWindowVisible(p.Dock.Target.Handle)))throw new Exception("Restoring lost an overlay.");
+            var clients=panes.Select(p=>p.Dock.Target.Handle).ToArray();
+            await core.ExecuteScriptAsync("document.getElementById('end-session').click()");
+            for(int i=0;i<60&&(plan!=null||clients.Any(h=>NativeDock.IsWindow(h)));i++)await Task.Delay(100);
+            if(plan!=null||clients.Any(h=>NativeDock.IsWindow(h)))throw new Exception("End session did not close the sources.");
+            Log("Compatibility configuration stayed normal; display bounds, foreground, minimise/restore, and HTML end session passed.");
             Write(smokeFile,"ready");
         }catch(Exception e){Log("Smoke test failed: "+e.ToString());}
     }

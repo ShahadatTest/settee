@@ -61,9 +61,9 @@ function editProfile(existing, draft){const p=draft||clone(existing||{id:uid(),n
  refresh()
 }
 function windowSettings(root){
- const wrap=el('section','panel window-settings');wrap.append(el('h2','','Window management'),el('p','','Embedded keeps games inside Settee. Try compatibility mode if you experience input lag. Changes apply to the next gaming session.'));
- const mode=field(wrap,'Window mode','select',W.windowMode||'embedded',async value=>{try{const n=clone(W);n.windowMode=value;await save(n);render()}catch(e){status(e.message,true);render()}});
- option(mode,'embedded','Embedded (recommended)',W.windowMode!=='compatibility');option(mode,'compatibility','Compatibility (independent borderless windows)',W.windowMode==='compatibility');
+ const wrap=el('section','panel window-settings');wrap.append(el('h2','','Window management'),el('p','','Compatibility is recommended for responsive gameplay. Embedded keeps games inside Settee. Changes apply to the next gaming session.'));
+ const mode=field(wrap,'Window mode','select',W.windowMode||'compatibility',async value=>{try{const n=clone(W);n.windowMode=value;await save(n);render()}catch(e){status(e.message,true);render()}});
+ option(mode,'compatibility','Compatibility (recommended)',W.windowMode!=='embedded');option(mode,'embedded','Embedded (experimental)',W.windowMode==='embedded');
  root.append(wrap);
 }
 function sources(root){root.append(heading('Settings','Personalise Settee and manage your gaming sources.'));themeSettings(root);windowSettings(root);root.append(heading('My sources','Set up your gaming devices once and reuse them in any profile.',button('+ Add source',()=>editSource(),'primary')));const panel=el('div','panel');root.append(panel);for(const s of W.sources){const m=plugin(s.adapter),r=el('div','source-row'),ic=el('span','source-icon '+(m.role==='game'?'game':''),m.role==='game'?'PC':'X'),t=el('div','grow');t.append(el('strong','',s.name),el('p','',m.name+' · '+m.client));r.append(ic,t,button('Edit',()=>editSource(s)),button('Delete',async()=>{if(W.profiles.some(p=>p.panes.includes(s.id)))throw Error('Remove this source from its profiles before deleting.');if(!confirm('Delete '+s.name+'?'))return;const n=clone(W);n.sources=n.sources.filter(x=>x.id!==s.id);await save(n);render()},'danger'));panel.append(r)}if(!W.sources.length)panel.append(el('p','','No sources yet.'))}

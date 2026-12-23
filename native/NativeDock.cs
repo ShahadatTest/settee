@@ -29,6 +29,7 @@ internal static class NativeDock {
     [DllImport("user32.dll")] internal static extern bool GetWindowRect(IntPtr h,out RECT r);
     [DllImport("user32.dll")] internal static extern bool GetClientRect(IntPtr h,out RECT r);
     [DllImport("user32.dll")] internal static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] internal static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] internal static extern short GetAsyncKeyState(int vk);
     [DllImport("user32.dll")] internal static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] internal static extern int GetWindowText(IntPtr h,StringBuilder text,int n);

@@ -52,11 +52,11 @@ test('real browser saves profiles, plays, saves again and persists across reload
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   assert.equal(await page.getByRole('button',{name:'Neon Arcade',exact:true}).getAttribute('aria-pressed'),'true');
 
-  await page.getByLabel('Window mode').selectOption('compatibility');
+  await page.getByLabel('Window mode').selectOption('embedded');
   await page.getByText('Saved.',{exact:true}).waitFor();
   await page.reload();
   await page.getByRole('button',{name:'Settings',exact:true}).click();
-  assert.equal(await page.getByLabel('Window mode').inputValue(),'compatibility');
+  assert.equal(await page.getByLabel('Window mode').inputValue(),'embedded');
   await page.getByRole('button',{name:'Profiles',exact:true}).click();
   await page.getByRole('button',{name:'Edit',exact:true}).first().click();
   await page.getByLabel('Profile name').fill('');

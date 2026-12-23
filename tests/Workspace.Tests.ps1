@@ -16,9 +16,9 @@ try {
     $w=Read-SetteeWorkspace
     Assert ($w.sources.Count -eq 2 -and $w.profiles[0].panes[0] -eq 'pc' -and $w.profiles[0].ratio -eq 40) 'Migration failed.'
     Assert ($w.sources[0].settings.consoleId -eq 'F4000C7189B1AD52') 'Console migration failed.'
-    Assert ($w.windowMode -eq 'embedded') 'Default mode must remain embedded.'
-    $w.windowMode='compatibility'
-    Assert ((ConvertTo-SetteeWorkspace $w).windowMode -eq 'compatibility') 'Compatibility mode rejected.'
+    Assert ($w.windowMode -eq 'compatibility') 'Default mode must be compatibility.'
+    $w.windowMode='embedded'
+    Assert ((ConvertTo-SetteeWorkspace $w).windowMode -eq 'embedded') 'Embedded mode rejected.'
     $w.windowMode='invalid';Reject { ConvertTo-SetteeWorkspace $w };$w.windowMode='embedded'
     Save-SetteeWorkspace $w
     $w=Read-SetteeWorkspace
