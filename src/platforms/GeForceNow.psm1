@@ -25,6 +25,7 @@ function Get-PlatformAdapter {
             $generic = [string]::IsNullOrWhiteSpace($Window.Title) -or $Window.Title -match '^(NVIDIA\s+)?GeForce\s*NOW\s*$'
             $Full -and (-not $Zoomed) -and ((-not $generic) -or $SeenWindowedHome -or ($Window.Name -match 'Streamer'))
         }
+        WindowPolicy = { param($Settings) @{AutoDetect=$Settings.autoDetect;TimeoutMinutes=$Settings.timeoutMinutes} }
         StripNativeBorder = $false
     }
 }

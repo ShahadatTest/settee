@@ -2,74 +2,59 @@
 
 **One screen. Two adventures.**
 
-Settee is a lightweight, local-first Windows launcher that places two independent gaming windows on one display. It started with a family playing together on an Xbox and a PC, using Greenlight as the Xbox video display and GeForce NOW for the PC game.
+Settee is a local-first Windows launcher that arranges independent gaming sources on one display, so you can play together using separate devices and controllers. 
 
 ![Settee icon](docs/icon.svg)
 
-> Early preview. The original prototype has been tried on a duplicated 4K display with 200% Windows scaling. The configurable version and installer need additional live testing.
+## Get started
 
-## Quick start
+1. Install [Greenlight](https://github.com/unknownskl/greenlight) and/or [GeForce NOW](https://www.nvidia.com/geforce-now/download/) separately. 
+2. Install [Settee](https://github.com/mtaylor/settee/releases) or extract the portable ZIP.
+3. Open **Configure Settee** from Start (portable: run `Configure-Settee.cmd`). Your default Xbox + PC setup is already created; existing v0.1 users' configuration is migrated automatically.
+4. In **Sources**, add or edit a device. Choose a plugin, give the source a name, configure its settings, and open the client to sign in if necessary.
+5. In **Profiles**, create a named setup, choose a layout, assign sources, and save. Select **Play** to launch. The **Play Settee** Start shortcut opens the default profile.
+6. Start your Xbox stream and/or game in the client. If GeForce NOW does not move automatically after the game loads, focus the game and press **Ctrl+Alt+F10** while the launcher is waiting.
 
-1. Install [Greenlight](https://github.com/unknownskl/greenlight) and [GeForce NOW](https://www.nvidia.com/geforce-now/download/) separately. Sign in and verify they each work on their own.
-2. Install Settee from [Releases](https://github.com/mtaylor/settee/releases) or extract the portable ZIP. If a release is not available yet, use the Actions build artifact or the source checkout.
-3. Open **Configure Settee** from Start, or run `src/Configure-Settee.cmd` from source. Use the branded local web form, download the profile, then import the JSON when the launcher prompts. For default 50/50 layout you can skip configuration.
-4. Open **Play Settee** from Start (or `src/Start-Settee.cmd`). Locate application executables only if automatic detection fails. The application paths are remembered.
-5. Connect Greenlight to your Xbox if no auto-connect ID is configured, then start your game in GeForce NOW. The launcher positions both windows and exits.
-6. If automatic game-window detection does not work, focus the GeForce NOW game and press **Ctrl+Alt+F10** while the launcher is waiting.
+The configurator is a temporary local-only web server (loopback, random session URL, same-origin writes); **Close** stops it, as does launching a profile or 30 minutes of inactivity. It writes directly to local storage — no downloads, imports, or cloud account needed. The console closes after successful window placement.
 
-Windows 10/11, Windows PowerShell 5.1, a primary display, and ordinary non-elevated execution are required. No administrator rights, virtual controller driver, or background Window Mover process is needed. The third-party clients must be installed by the user. The installer and scripts are currently unsigned. Review source and checksums; if Windows PowerShell marks the portable script as an internet download, unblock only the reviewed file (or unblock the ZIP before extracting). Do not change global execution policy.
+## Sources and profiles
 
-### Controller separation
+Sources store plugin-specific settings; profiles reference those source IDs. Edit a source once and reuse it across layouts. Save single, side-by-side, stacked or four-pane layouts. The two-pane layouts support 25–75% split ratios. Previews assume 4K; actual geometry uses physical pixels on the primary display.
 
-Settee **does not route or emulate controllers**. The first supported scenario uses a controller connected to the Xbox and a separate controller connected to the PC. In Greenlight, turn off vibration, touch input, mouse and keyboard, and keyboard-to-gamepad emulation. Use the Xbox headset for audio if desired. Some games have reported held-button problems during Xbox remote play (see [Greenlight #1348](https://github.com/unknownskl/greenlight/issues/1348)); these settings are a workaround, not a guarantee. Test long holds in the actual game.
+Current preview: one Greenlight and one GeForce NOW instance can be launched simultaneously. Single-source and stacked placement are implemented but need live client testing. Four-pane profiles can be saved and previewed, but cannot be launched with the current two single-instance adapters. Multi-monitor selection and additional concurrent clients are roadmap items.
 
-### Auto-connect Xbox
+### Xbox
 
-In Greenlight, look under **My Consoles** for the 16-character console ID. Enter it in the local configurator. Settee passes Greenlight's documented `--connect=ID` argument only on a fresh launch. If Greenlight is already running, connect manually. Do not share your personal profile or console ID.
+Use the source setup action to open Greenlight and sign in via its own UI. Enter a 16-character console ID from My Consoles, or leave it blank and start the stream manually. Greenlight accepts the documented `--connect=ID` option on a fresh launch only; if already open, select your console manually. Automatic console discovery and Microsoft-account selection are not implemented; no passwords or tokens are collected by Settee.
 
-## Configuration
+### Controllers and compatibility
 
-Browser interface: open [docs/index.html](docs/index.html) locally; a future [GitHub Pages site](https://mtaylor.github.io/settee/) is staged but deliberately disabled while the repository is private. The same static assets are bundled in releases. No server, analytics, cookies, or account is required; the browser exports a local JSON file.
+Settee does not route controllers, change game/account entitlements, capture HDMI or implement in-game co-op. Keep the Xbox controller attached to the Xbox and your other controller on the PC. In Greenlight, disable keyboard-to-gamepad emulation, vibration, touch and mouse/keyboard input if needed; test held buttons in the actual game. Source apps are installed separately. Windows 10/11, PowerShell 5.1 and ordinary user privileges are expected.
 
-| Setting | Default | Description |
-|---|---|---|
-| Xbox side | Left | Swap the two players |
-| Left pane width | 50% | 25–75%, physical-pixel layout |
-| Borderless Xbox window | On | Remove Greenlight title bar and frame |
-| Xbox console ID | Blank | Optional auto-connect; never uploaded |
-| Automatic game detection | On | Detect the focused full-screen GFN game; use hotkey if ambiguous |
-| Timeout | 20 min | 1–60 minutes |
+## Data and troubleshooting
 
-Profiles live in `%LOCALAPPDATA%\Settee\profile.json`. Executable paths are stored separately in `applications.json`, never embedded in downloadable profiles. The original prototype's settings are migrated if available. To change executable paths, use **Change application paths**. Borderless changes apply to the currently running Greenlight instance; relaunch Greenlight to restore its original native border.
+`%LOCALAPPDATA%\Settee\workspace.json` stores sources, profiles and default selection. The v0.1 profile and application settings remain untouched during migration. Client credentials stay with their clients. Do not share workspace files containing console IDs. The launcher records display and window geometry in `%LOCALAPPDATA%\Settee\launcher.log`; this helps diagnose failed positioning. Do not run Window Mover concurrently. If a game changes its window after the launcher exits, rerun the launcher with the game focused and use the manual hotkey. 
 
-The launcher calculates pane sizes using physical pixels on the primary display; video aspect ratio and stream resolution remain controlled by the clients. The launcher does not split HDMI, capture or encode video, or make a single game support local co-op. If a game recreates its window or changes size after placement, rerun Settee and use the hotkey. Extended-display selection, arbitrary clients and automatic persistent placement are roadmap items.
-
-## Project structure
-
-- `src/`: PowerShell launcher, validated profile and geometry helpers, configuration import and Windows shortcuts.
-- `src/platforms/`: reviewed platform adapters for Greenlight and GeForce NOW; see [plugin contract](PLUGINS.md).
-- `docs/`: self-contained static web configurator and landing page.
-- `installer/`: Inno Setup 6 per-user installer.
-- `scripts/Build.ps1`: reproducible packaging command.
-- `tests/`: PowerShell validation, parser and interop compilation checks; JS profile and geometry tests.
-- `.github/workflows/`: build checks, tag-triggered prerelease packaging and opt-in site publication.
+The Windows installer and scripts are unsigned. Review the source and checksums. For portable internet downloads, unblock the reviewed ZIP before extracting if required; do not change global execution policy.
 
 ## Development
+
+- `src/platforms/`: reviewed adapter modules and source-field manifests.
+- `src/Workspace.psm1`: validation, migration, launch capability checks, geometry and persistence.
+- `src/Start-Settee.ps1`: DPI-aware launcher and native placement.
+- `src/Configure-Settee.ps1`: temporary local configuration bridge.
+- `docs/`: public landing page and bundled local configurator.
+- [Plugin contract](PLUGINS.md) · [Contributing](CONTRIBUTING.md)
 
 On Windows:
 
 ```powershell
 powershell -NoProfile -File .\tests\Profile.Tests.ps1
-node --test tests/config.test.js
-powershell -NoProfile -File .\scripts\Build.ps1 -Version 0.1.0
+powershell -NoProfile -File .\tests\Workspace.Tests.ps1
+node --test tests/config.test.js tests/workspace.test.js
+powershell -NoProfile -File .\scripts\Build.ps1 -Version 0.2.0
 ```
 
-Install [Inno Setup 6](https://jrsoftware.org/isinfo.php) to build locally; GitHub's Windows runner includes it. Builds produce an installer, portable ZIP and SHA-256 checksums in `dist/`. The GitHub Actions workflow builds on main/PRs; pushing a version tag such as `v0.1.0` publishes the validated artifacts as a prerelease. It does not publish on ordinary commits.
+GitHub Actions compiles and tests PowerShell, runs JS tests and builds an Inno Setup installer, portable ZIP and SHA-256 checksums. Version tags publish preview releases automatically. GitHub Pages is prepared but disabled until the repository is made public. No third-party binaries are redistributed.
 
-To enable GitHub Pages **when the repository is public and you are ready to publish**, choose Settings → Pages → GitHub Actions, then run **Publish Settee website**. Its job is guarded against private-repository deployment. The configurator also works directly from the installed copy.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for issue format, compatibility testing and supported extension points. The project is still private during initial testing; public contribution will be enabled when the owner decides to publish it.
-
-License: [MIT](LICENSE). Settee is an independent community utility, not affiliated with Xbox, Microsoft, NVIDIA or Greenlight. Those applications and services retain their own licenses and terms. No third-party binaries are redistributed.
+MIT licensed, independent of Microsoft, Xbox, NVIDIA and Greenlight.

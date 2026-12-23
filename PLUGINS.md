@@ -1,31 +1,27 @@
-# Platform adapters
+# Platform adapters (v2)
 
-Settee's layout engine is independent of the two supported clients. Built-in platform adapters describe client discovery, launch and window identification, instead of embedding those details in the core. The first pair is `greenlight` (video) and `geforcenow` (interactive game).
+Settee separates **plugins**, **sources** (instances with settings) and **profiles** (layouts referencing sources). The reviewed registry in `src/Platforms.psm1` loads only bundled code. Arbitrary downloaded scripts and manifest paths are never loaded from profiles.
 
-## Contract v1
+## Source manifest
 
-A PowerShell module in `src/platforms/` exports `Get-PlatformAdapter`, returning a hashtable with:
+Each plugin owns a JSON manifest beside its PowerShell module in `src/platforms/`. It declares `id`, `name`, `client`, `role` (video/game), `maxInstances`, optional `setup` text and `fields`. The configurator renders the source form generically from these fields and the Windows validator applies their constraints. Supported field types: text (maxLength and optional pattern), boolean, and integer (min/max). Each field has a key, label, default, optional help and advanced flag. The common `executablePath` field is optional to users; the launcher resolves and validates the named client executable.
 
-| Member | Description |
-|---|---|
-| Id | Stable lowercase identifier matching the reviewed registry |
-| DisplayName | Name shown in documentation and feedback |
-| Role | `video` or `game` for the currently supported mixed-client workflow |
-| ProcessName, ExecutableName | Name without .exe for discovery and trusted file selection |
-| CandidatePaths(root) | Returns possible installed executable paths |
-| LaunchArguments(profile) | Returns individual validated arguments (not a shell command) |
-| MatchesProcess(name) | True only for the client's own process |
-| StripNativeBorder | Whether the display client supports native frame removal |
-| IsHomeWindow(window) | Optional for video, required for game; matches app home/catalogue |
-| TestGameWindow(window,full,zoomed,seenWindowedHome) | Required for game; conservative detection of a focused ready-to-place window |
+Example: Greenlight's manifest declares its console ID and borderless toggle. GeForce NOW declares auto-detection and timeout. No Xbox-specific form exists in the generic configurator. No passwords or tokens are accepted. Setup delegates sign-in to the installed client.
 
-Window records contain Handle, Title, Rect and Name. The core owns physical-pixel geometry, hotkey, move/resize and lifecycle; adapters must not move unrelated windows, capture controllers, install software, elevate privileges, or collect credentials.
+## Module contract
 
-## Add a platform
+Export `Get-PlatformAdapter`, returning a hashtable:
 
-1. Create a module implementing the contract and declare it in the explicit registry in `src/Platforms.psm1`.
-2. Extend the allowed profile role combinations in the PowerShell and JavaScript validators, and add selectors/settings in the configurator when appropriate.
-3. Add unit and compatibility tests, including any needed launch-argument validation. Test the actual client on Windows at both 100% and 200% DPI, and report how you detect the game window.
-4. Submit a pull request. Do not mark a client supported until it works in a real test.
+- Id, DisplayName, Role, ProcessName, ExecutableName.
+- CandidatePaths(root): installed executable candidates.
+- LaunchArguments(settings): validated individual arguments, not a shell command.
+- MatchesProcess(name): own process only.
+- WindowPolicy(settings): video policy (Borderless) or game policy (AutoDetect, TimeoutMinutes).
+- StripNativeBorder: client capability.
+- IsHomeWindow(window), TestGameWindow(window,full,zoomed,seenWindowedHome): required for game adapters.
 
-In v0.1 only the two built-in adapters are selectable. The registry deliberately does **not** load arbitrary downloaded PowerShell or module paths from profiles. Runtime third-party plugin installation, two equivalent roles, dynamic UI fields, and more layouts are future extension points. This preserves a small attack surface while making reviewed community contributions possible.
+Window records contain Handle, Title, Rect and Name. The core controls physical pixel geometry and native placement. Plugins must not install software, move unrelated windows, elevate privileges or collect credentials. `maxInstances` must reflect verified simultaneous use — current adapters are limited to one instance each. Multiple game adapters requiring focus will need further orchestration testing.
+
+## Contribute
+
+Add the reviewed manifest and module, register the adapter, validate fields and test the actual client at 100% and 200% Windows scaling. Add tests for launch args, process matching and capability constraints. Do not claim unsupported multi-instance or account functionality. See [CONTRIBUTING.md](CONTRIBUTING.md).

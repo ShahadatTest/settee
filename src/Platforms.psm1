@@ -10,11 +10,19 @@ function Get-SetteePlatform {
     $path = Join-Path (Join-Path $PSScriptRoot 'platforms') $registry[$Id]
     $module = Import-Module -Name $path -Force -PassThru -Scope Local
     $adapter = & $module { Get-PlatformAdapter }
-    if ($adapter.Id -ne $Id -or $adapter.Role -ne $Role) { throw "Platform $Id does not support role $Role." }
-    foreach ($field in @('CandidatePaths','LaunchArguments','MatchesProcess')) {
+    if ($adapter.Id -ne $Id -or ($Role -and $adapter.Role -ne $Role)) { throw "Platform $Id does not support role $Role." }
+    foreach ($field in @('CandidatePaths','LaunchArguments','MatchesProcess','WindowPolicy')) {
         if ($adapter[$field] -isnot [scriptblock]) { throw "Platform $Id lacks $field." }
     }
-    if ($Role -eq 'game' -and ($adapter.TestGameWindow -isnot [scriptblock] -or $adapter.IsHomeWindow -isnot [scriptblock])) { throw "Platform $Id lacks game detection." }
+    if ($adapter.Role -eq 'game' -and ($adapter.TestGameWindow -isnot [scriptblock] -or $adapter.IsHomeWindow -isnot [scriptblock])) { throw "Platform $Id lacks game detection." }
     $adapter
 }
-Export-ModuleMember -Function Get-SetteePlatform
+function Get-SetteePlatformCatalog {
+    foreach ($id in @($registry.Keys | Sort-Object)) {
+        $manifest = Get-Content -LiteralPath (Join-Path (Join-Path $PSScriptRoot 'platforms') "$id.json") -Raw | ConvertFrom-Json
+        $adapter = Get-SetteePlatform -Id $id
+        if ($manifest.id -ne $adapter.Id -or $manifest.role -ne $adapter.Role) { throw "Plugin manifest mismatch: $id" }
+        $manifest
+    }
+}
+Export-ModuleMember -Function Get-SetteePlatform,Get-SetteePlatformCatalog

@@ -26,7 +26,7 @@ Import-Module (Join-Path $root 'src\Platforms.psm1') -Force
 $video = Get-SetteePlatform -Id greenlight -Role video
 $game = Get-SetteePlatform -Id geforcenow -Role game
 Assert ((& $video.MatchesProcess 'Greenlight') -and (-not (& $game.MatchesProcess 'unrelated'))) 'Platform matching failed.'
-Assert ((@(& $video.LaunchArguments @{xboxConsoleId='F4000C7189B1AD52'})[0]) -eq '--connect=F4000C7189B1AD52') 'Greenlight launch argument failed.'
+Assert ((@(& $video.LaunchArguments @{consoleId='F4000C7189B1AD52'})[0]) -eq '--connect=F4000C7189B1AD52') 'Greenlight launch argument failed.'
 Assert (& $game.TestGameWindow @{Title='Dune: Awakening';Name='GeForceNOW'} $true $false $false) 'Game plugin detection failed.'
 foreach ($f in Get-ChildItem (Join-Path $root 'src') -Recurse -File | Where-Object Extension -in '.ps1','.psm1') {
     $tokens = $null; $errors = $null

@@ -1,28 +1,110 @@
-# Open the bundled offline web configurator, then import the downloaded profile.
-$ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Windows.Forms
-Import-Module (Join-Path $PSScriptRoot 'Profile.psm1') -Force
+# Local-only configuration server. No administrator rights, cloud, or persistent service.
+param([switch]$NoBrowser,[string]$ReadyFile)
+$ErrorActionPreference='Stop'
+Import-Module (Join-Path $PSScriptRoot 'Workspace.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Platforms.psm1') -Force
+$web=Join-Path $PSScriptRoot 'web'
+if (-not (Test-Path (Join-Path $web 'configure.html'))) { $web=Join-Path (Split-Path -Parent $PSScriptRoot) 'docs' }
+$token=[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')
+$listener=New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::Loopback),0
+$utf8=New-Object System.Text.UTF8Encoding($false)
+function Read-HttpLine($Stream) {
+    $bytes=New-Object 'System.Collections.Generic.List[byte]'
+    while ($bytes.Count -lt 8192) {
+        $b=$Stream.ReadByte()
+        if ($b -lt 0) { throw 'Incomplete request.' }
+        if ($b -eq 10) { return [Text.Encoding]::ASCII.GetString($bytes.ToArray()).TrimEnd([char]13) }
+        $bytes.Add([byte]$b)
+    }
+    throw 'Request header too long.'
+}
+function Send-Response($Stream,[int]$Status,[string]$Type,[byte[]]$Body) {
+    $reason=switch($Status){200{'OK'} 400{'Bad Request'} 403{'Forbidden'} 404{'Not Found'} default{'Error'}}
+    $headers="HTTP/1.1 $Status $reason`r`nContent-Type: $Type`r`nContent-Length: $($Body.Length)`r`nConnection: close`r`nCache-Control: no-store`r`nX-Content-Type-Options: nosniff`r`nReferrer-Policy: no-referrer`r`nContent-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'`r`n`r`n"
+    $head=[Text.Encoding]::ASCII.GetBytes($headers)
+    $Stream.Write($head,0,$head.Length);$Stream.Write($Body,0,$Body.Length)
+}
+function Json-Response($Stream,$Value,[int]$Status=200) {
+    Send-Response $Stream $Status 'application/json; charset=utf-8' ($utf8.GetBytes(($Value | ConvertTo-Json -Depth 16 -Compress)))
+}
 try {
-    $webDir = Join-Path $PSScriptRoot 'web'
-    if (-not (Test-Path (Join-Path $webDir 'index.html'))) { $webDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'docs' }
-    $page = Join-Path $webDir 'index.html'
-    Start-Process -FilePath $page
-    Write-Host 'Use the browser to configure Settee and download settee.json.'
-    Write-Host 'To edit a saved profile, first import it in the browser.'
-    Write-Host ('Saved profile folder: ' + (Get-SetteeDataPath))
-    [void](Read-Host 'Press Enter once you have downloaded the new profile')
-    $picker = New-Object System.Windows.Forms.OpenFileDialog
-    $picker.Title = 'Select your downloaded settee.json'
-    $picker.Filter = 'Settee JSON profile (*.json)|*.json'
-    $picker.InitialDirectory = Join-Path $env:USERPROFILE 'Downloads'
-    if ($picker.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
-        $profile = ConvertTo-SetteeProfile (Get-Content -LiteralPath $picker.FileName -Raw | ConvertFrom-Json)
-        Save-SetteeProfile $profile
-        Write-Host 'Profile saved. Launch Settee to use it.' -ForegroundColor Green
-    } else { Write-Host 'No changes saved.' }
-    $picker.Dispose()
+    $listener.Start()
+    $port=$listener.LocalEndpoint.Port
+    $origin="http://127.0.0.1:$port"
+    $prefix="/$token/"
+    $workspace=Read-SetteeWorkspace
+    $catalog=@(Get-SetteePlatformCatalog)
+    if ($ReadyFile) { Set-Content -LiteralPath $ReadyFile -Value "$origin$prefix" -Encoding ascii }
+    if (-not $NoBrowser) { Start-Process "$origin${prefix}configure.html" }
+    Write-Host 'Settee configuration is open in your browser. Use Close when finished.'
+    $closed=$false; $idle=(Get-Date).AddMinutes(30)
+    while (-not $closed -and (Get-Date) -lt $idle) {
+        if (-not $listener.Pending()) { Start-Sleep -Milliseconds 100; continue }
+        $client=$listener.AcceptTcpClient()
+        try {
+            $client.ReceiveTimeout=4000;$client.SendTimeout=4000
+            $stream=$client.GetStream()
+            $line=Read-HttpLine $stream
+            if ($line -notmatch '^(GET|POST) (/[^ ]*) HTTP/1\.[01]$') { throw 'Invalid request.' }
+            $method=$Matches[1];$path=$Matches[2]
+            $headers=@{}
+            for ($i=0;$i -lt 64;$i++) {
+                $line=Read-HttpLine $stream
+                if ($line -eq '') { break }
+                if ($line -notmatch '^([^:]+):\s*(.*)$') { throw 'Invalid header.' }
+                $headers[$Matches[1].Trim()]=$Matches[2]
+            }
+            if ($i -eq 64 -or $headers['Host'] -ne "127.0.0.1:$port" -or -not $path.StartsWith($prefix,[StringComparison]::Ordinal)) {
+                Json-Response $stream @{error='Forbidden'} 403;continue
+            }
+            $route=$path.Substring($prefix.Length)
+            if ($method -eq 'GET') {
+                if ($route -eq 'api/state') {
+                    # Read again so executable paths discovered by the launcher are visible.
+                    $workspace=Read-SetteeWorkspace
+                    Json-Response $stream @{workspace=$workspace;plugins=$catalog}
+                } else {
+                    $files=@{'configure.html'='text/html; charset=utf-8';'workspace-ui.js'='application/javascript; charset=utf-8';'workspace-ui.css'='text/css; charset=utf-8';'workspace-model.js'='application/javascript; charset=utf-8'}
+                    if (-not $files.ContainsKey($route)) { Json-Response $stream @{error='Not found'} 404;continue }
+                    Send-Response $stream 200 $files[$route] ([IO.File]::ReadAllBytes((Join-Path $web $route)))
+                }
+            } else {
+                # Random URL + exact origin + strict content type blocks cross-origin requests.
+                if ($headers['Origin'] -ne $origin -or $headers['Content-Type'] -notmatch '^application/json(?:;|$)' -or $headers.ContainsKey('Transfer-Encoding')) { Json-Response $stream @{error='Forbidden'} 403;continue }
+                $length=0
+                if (-not [int]::TryParse($headers['Content-Length'],[ref]$length) -or $length -lt 2 -or $length -gt 1048576) { throw 'Invalid body length.' }
+                $buffer=New-Object byte[] $length
+                $offset=0
+                while ($offset -lt $length) { $n=$stream.Read($buffer,$offset,$length-$offset); if ($n -le 0) { throw 'Incomplete body.' };$offset+=$n }
+                $data=$utf8.GetString($buffer) | ConvertFrom-Json
+                switch ($route) {
+                    'api/save' { $workspace=ConvertTo-SetteeWorkspace $data;Save-SetteeWorkspace $workspace;Json-Response $stream @{workspace=$workspace} }
+                    'api/play' {
+                        $workspace=Read-SetteeWorkspace
+                        $plan=Get-SetteeLaunchPlan $workspace ([string]$data.id)
+                        $id=$plan.Profile.id
+                        $script=Join-Path $PSScriptRoot 'Start-Settee.ps1'
+                        Start-Process powershell.exe -ArgumentList '-NoLogo','-NoProfile','-STA','-ExecutionPolicy','RemoteSigned','-File',('"' + $script + '"'),'-ProfileId',$id
+                        Json-Response $stream @{ok=$true};$closed=$true
+                    }
+                    'api/setup' {
+                        $workspace=Read-SetteeWorkspace
+                        $source=$workspace.sources | Where-Object id -EQ ([string]$data.id) | Select-Object -First 1
+                        if (-not $source) { throw 'Source not found.' }
+                        $script=Join-Path $PSScriptRoot 'Start-Settee.ps1'
+                        Start-Process powershell.exe -ArgumentList '-NoLogo','-NoProfile','-STA','-ExecutionPolicy','RemoteSigned','-File',('"' + $script + '"'),'-SetupSource',$source.id
+                        Json-Response $stream @{ok=$true}
+                    }
+                    'api/close' { Json-Response $stream @{ok=$true};$closed=$true }
+                    default { Json-Response $stream @{error='Not found'} 404 }
+                }
+            }
+            $idle=(Get-Date).AddMinutes(30)
+        } catch { try { Json-Response $stream @{error=$_.Exception.Message} 400 } catch {} }
+        finally { $client.Close() }
+    }
 } catch {
     Write-Host $_.Exception.Message -ForegroundColor Red
     [void](Read-Host 'Press Enter to close')
     exit 1
-}
+} finally { $listener.Stop() }

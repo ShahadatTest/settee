@@ -1,26 +1,20 @@
 # Windows PowerShell 5.1+; run as the same normal Windows user as both apps.
-param([switch]$Configure)
+param([switch]$Configure,[string]$ProfileId,[string]$SetupSource)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 Add-Type -AssemblyName System.Windows.Forms
-
-Import-Module (Join-Path $PSScriptRoot 'Profile.psm1') -Force
-$profile = Read-SetteeProfile
 Import-Module (Join-Path $PSScriptRoot 'Platforms.psm1') -Force
-$videoAdapter = Get-SetteePlatform -Id $profile.videoPlatform -Role video
-$gameAdapter = Get-SetteePlatform -Id $profile.gamePlatform -Role game
-$configDir = Get-SetteeDataPath
-$configPath = Join-Path $configDir 'applications.json'
-New-Item -ItemType Directory -Path $configDir -Force | Out-Null
-$cfg = [ordered]@{ Greenlight = ''; GeForceNow = '' }
-$legacyPath = Join-Path $env:LOCALAPPDATA 'Xbox-GFN-SplitScreen\launcher.json'
-$sourcePath = if (Test-Path -LiteralPath $configPath) { $configPath } else { $legacyPath }
-if (Test-Path -LiteralPath $sourcePath) {
-    $saved = Get-Content -LiteralPath $sourcePath -Raw | ConvertFrom-Json
-    foreach ($key in @($cfg.Keys)) {
-        if ($saved.PSObject.Properties[$key]) { $cfg[$key] = [string]$saved.$key }
-    }
+Import-Module (Join-Path $PSScriptRoot 'Workspace.psm1') -Force
+$workspace = Read-SetteeWorkspace
+if (-not $ProfileId) { $ProfileId=$workspace.defaultProfileId }
+$cfg = @{}
+$logPath=Join-Path $env:LOCALAPPDATA 'Settee\launcher.log'
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $logPath) | Out-Null
+function Write-LaunchLog([string]$Message) {
+    Write-Host $Message
+    try { Add-Content -LiteralPath $logPath -Value ("{0:s} {1}" -f (Get-Date),$Message) -Encoding UTF8 } catch {}
 }
+if (Test-Path $logPath) { if ((Get-Item $logPath).Length -gt 1048576) { Clear-Content $logPath } }
 
 if (-not ('Settee.Native' -as [type])) {
 Add-Type @'
@@ -130,7 +124,7 @@ function Resolve-Application {
     return $selected
 }
 function Set-VideoPane {
-    param([IntPtr]$Handle)
+    param([IntPtr]$Handle,[int]$Index,$Source,$Adapter)
     $previousDpi = [Settee.Native]::SetThreadDpiAwarenessContext([IntPtr](-4))
     if ($previousDpi -eq [IntPtr]::Zero) {
         throw "Could not establish physical-pixel DPI coordinates."
@@ -139,7 +133,8 @@ function Set-VideoPane {
         # Primary screen, suitable for the duplicated 4K TV/monitor setup.
         $width = [Settee.Native]::GetSystemMetrics(0)
         $height = [Settee.Native]::GetSystemMetrics(1)
-        $pane = (Get-SetteeLayout -Width $width -Height $height -Profile $profile).Xbox
+        $pane = @(Get-SetteePaneRects $width $height $launchPlan.Profile)[$Index]
+        $windowPolicy=& $Adapter.WindowPolicy $Source.settings
         if ($width -lt 800 -or $height -lt 600) { throw "Unexpected display dimensions." }
         if ([Settee.Native]::IsZoomed($Handle) -or [Settee.Native]::IsIconic($Handle)) {
             [void][Settee.Native]::ShowWindowAsync($Handle, 9)
@@ -147,13 +142,13 @@ function Set-VideoPane {
         }
         $old = [Settee.Native]::GetWindowLong($Handle, -16)
         if ($old -eq 0) { throw "Could not read Greenlight window style." }
-        $new = if ($profile.borderlessXbox -and $videoAdapter.StripNativeBorder) { $old -band (-bnot 0x00CF0000) } else { $old }
+        $new = if ($windowPolicy.Borderless -and $Adapter.StripNativeBorder) { $old -band (-bnot 0x00CF0000) } else { $old }
         if ($new -ne $old) { [void][Settee.Native]::SetWindowLong($Handle, -16, $new) }
         # FRAMECHANGED | NOACTIVATE | NOZORDER, move and resize only Greenlight.
         $ok = [Settee.Native]::SetWindowPos($Handle, [IntPtr]::Zero, $pane.X, $pane.Y, $pane.Width, $pane.Height, 0x34)
         if (-not $ok) { throw "Windows rejected Greenlight's position change." }
         $after = [Settee.Native]::GetWindowLong($Handle, -16)
-        if ($profile.borderlessXbox -and $videoAdapter.StripNativeBorder -and ($after -band 0x00C40000) -ne 0) {
+        if ($windowPolicy.Borderless -and $Adapter.StripNativeBorder -and ($after -band 0x00C40000) -ne 0) {
             Write-Warning "Greenlight may have restored some window borders."
         }
         Write-Host "Greenlight positioned: $($pane.X),$($pane.Y) $($pane.Width)x$($pane.Height) physical pixels."
@@ -177,11 +172,13 @@ function Get-GameForeground {
 }
 
 function Set-GamePane {
-    param([IntPtr]$Handle, [int]$ScreenWidth, [int]$ScreenHeight)
-    $pane = (Get-SetteeLayout -Width $ScreenWidth -Height $ScreenHeight -Profile $profile).Gfn
+    param([IntPtr]$Handle,$Pane)
+    $pane = $Pane
     $x = $pane.X
     $w = $pane.Width
     $right = $x + $w
+    $y=$pane.Y; $bottom=$y+$pane.Height
+    Write-LaunchLog "Target game pane: $x,$y $w x $($pane.Height)"
     # Unlike Greenlight, GFN already uses a borderless game window.
     # Do not alter its style or topmost flag.
     if ([Settee.Native]::IsZoomed($Handle)) {
@@ -197,18 +194,18 @@ function Set-GamePane {
         $r = New-Object 'Settee.Native+RECT'
         $valid = [Settee.Native]::GetWindowRect($Handle, [ref]$r)
         if ($valid -and [Math]::Abs($r.Left - $x) -le 3 -and
-            [Math]::Abs($r.Top) -le 3 -and
+            [Math]::Abs($r.Top - $y) -le 3 -and
             [Math]::Abs($r.Right - $right) -le 3 -and
-            [Math]::Abs($r.Bottom - $ScreenHeight) -le 3) {
+            [Math]::Abs($r.Bottom - $bottom) -le 3) {
             $settled++
             if ($settled -ge 30) {
-                Write-Host "GeForce NOW positioned at ${x},0: ${w}x${ScreenHeight} physical pixels."
+                Write-LaunchLog "Game positioned: $x,$y $w x $($pane.Height) physical pixels."
                 return
             }
         } else {
             $settled = 0
             # SWP_NOZORDER | SWP_NOACTIVATE: position only; no focus stealing.
-            $ok = [Settee.Native]::SetWindowPos($Handle, [IntPtr]::Zero, $x, 0, $w, $ScreenHeight, 0x14)
+            $ok = [Settee.Native]::SetWindowPos($Handle, [IntPtr]::Zero, $x, $y, $w, $pane.Height, 0x14)
             if (-not $ok) { throw "Windows rejected GeForce NOW's window position." }
         }
         Start-Sleep -Milliseconds 100
@@ -217,6 +214,7 @@ function Set-GamePane {
 }
 
 function Wait-GfnGameAndPosition {
+    param($Entry)
     $previousDpi = [Settee.Native]::SetThreadDpiAwarenessContext([IntPtr](-4))
     if ($previousDpi -eq [IntPtr]::Zero) { throw "Could not establish physical-pixel DPI coordinates." }
     try {
@@ -225,7 +223,10 @@ function Wait-GfnGameAndPosition {
         Write-Host ''
         Write-Host 'Start your game in GeForce NOW. Waiting for its game window...'
         Write-Host 'If automatic detection does not work, press Ctrl+Alt+F10 INSIDE the game.'
-        $until = (Get-Date).AddMinutes($profile.timeoutMinutes)
+        $windowPolicy=& $gameAdapter.WindowPolicy $Entry.Source.settings
+        $until = (Get-Date).AddMinutes($windowPolicy.TimeoutMinutes)
+        $pane = @(Get-SetteePaneRects $width $height $launchPlan.Profile)[$Entry.Index]
+        Write-LaunchLog "Display detected: $width x $height physical pixels."
         $candidate = [IntPtr]::Zero
         $stable = 0
         $seenWindowedHome = $false
@@ -244,14 +245,23 @@ function Wait-GfnGameAndPosition {
                           (([Settee.Native]::GetAsyncKeyState(0x79) -band 0x8000) -ne 0)
                 # Only auto-position a full-screen foreground GFN window,
                 # not its ordinary maximized/home window. Hotkey is explicit fallback.
-                $auto = $profile.autoDetectGame -and (& $gameAdapter.TestGameWindow $window $full $zoomed $seenWindowedHome)
+                $auto = $windowPolicy.AutoDetect -and (& $gameAdapter.TestGameWindow $window $full $zoomed $seenWindowedHome)
                 if ($hotkey -or $auto) {
                     if ($candidate -eq $window.Handle) { $stable++ }
                     else { $candidate = $window.Handle; $stable = 1 }
                     if ($hotkey -or $stable -ge 15) {
-                        Write-Host "Positioning GeForce NOW: $($window.Title)"
-                        Set-GamePane -Handle $window.Handle -ScreenWidth $width -ScreenHeight $height
-                        return
+                        Write-LaunchLog "Positioning game window: $($window.Name) [$($window.Rect.Left),$($window.Rect.Top),$($window.Rect.Right),$($window.Rect.Bottom)]"
+                        try {
+                            Set-GamePane -Handle $window.Handle -Pane $pane
+                            # The streamer can recreate its window during the initial game transition.
+                            # Confirm the original handle is still active before completing.
+                            if ([Settee.Native]::IsWindow($window.Handle)) { return }
+                        } catch {
+                            Write-LaunchLog ("Position attempt failed: " + $_.Exception.Message)
+                            Write-Host 'Refocus the loaded game and press Ctrl+Alt+F10 to retry.'
+                        }
+                        $stable=0; $candidate=[IntPtr]::Zero
+                        Start-Sleep -Milliseconds 500
                     }
                 } else { $stable = 0; $candidate = [IntPtr]::Zero }
             } else { $stable = 0; $candidate = [IntPtr]::Zero }
@@ -262,52 +272,64 @@ function Wait-GfnGameAndPosition {
     finally { [void][Settee.Native]::SetThreadDpiAwarenessContext($previousDpi) }
 }
 
-try {
-    Write-Host 'Settee | Xbox + GeForce NOW' -ForegroundColor Cyan
-    Write-Host 'Direct positioning; no Window Mover required.'
-    if (Get-Process -Name 'GFNWindowMover' -ErrorAction SilentlyContinue) {
-        throw 'Window Mover is still running. Click Disable, then Program > Exit, and restart this launcher.'
+function Start-SourceClient($Source,$Adapter,[switch]$SignIn) {
+    $cfg[$Source.id]=[string]$Source.settings.executablePath
+    $path=Resolve-Application $Source.id $Adapter.ExecutableName @(& $Adapter.CandidatePaths $PSScriptRoot)
+    $Source.settings.executablePath=$path
+    Save-SetteeWorkspace $workspace
+    $running=Get-Process -Name $Adapter.ProcessName -ErrorAction SilentlyContinue
+    if (-not $running) {
+        $argsList=@()
+        if (-not $SignIn) { $argsList=@(& $Adapter.LaunchArguments $Source.settings) }
+        if ($argsList.Count) { Start-Process -FilePath $path -ArgumentList $argsList }
+        else { Start-Process -FilePath $path }
+    } elseif ($SignIn) {
+        Write-Host 'The client is already open. Complete sign-in there.'
     }
-    $cfg.Greenlight = Resolve-Application 'Greenlight' $videoAdapter.ExecutableName @(& $videoAdapter.CandidatePaths $PSScriptRoot)
-    $cfg.GeForceNow = Resolve-Application 'GeForceNow' $gameAdapter.ExecutableName @(& $gameAdapter.CandidatePaths $PSScriptRoot)
-    $cfg | ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding UTF8
-    Save-SetteeProfile $profile
-    $green = Get-RunningWindow $videoAdapter.ProcessName
-    if (-not $green) {
-        $argsList = @(& $videoAdapter.LaunchArguments $profile)
-        if ($argsList.Count) {
-            Start-Process -FilePath $cfg.Greenlight -ArgumentList $argsList
-        } else {
-            Start-Process -FilePath $cfg.Greenlight
-        }
-        Write-Host 'Waiting for Greenlight...'
-        $until = (Get-Date).AddSeconds(45)
-        do {
-            Start-Sleep -Milliseconds 500
-            $green = Get-RunningWindow $videoAdapter.ProcessName
-        } until ($green -or (Get-Date) -ge $until)
-    }
-    if (-not $green) { throw 'Greenlight did not open a visible window within 45 seconds.' }
-    Set-VideoPane -Handle $green.MainWindowHandle
-
-    if (-not $profile.xboxConsoleId) {
-        Write-Host 'Select your Xbox and start the stream in Greenlight when ready.'
-    }
-    if (-not (Get-Process -Name $gameAdapter.ProcessName -ErrorAction SilentlyContinue)) {
-        $gameArgs = @(& $gameAdapter.LaunchArguments $profile)
-        if ($gameArgs.Count) { Start-Process -FilePath $cfg.GeForceNow -ArgumentList $gameArgs }
-        else { Start-Process -FilePath $cfg.GeForceNow }
-    }
-    Wait-GfnGameAndPosition
-    # Reapply left positioning after game startup without changing GFN focus.
-    $green = Get-RunningWindow $videoAdapter.ProcessName
-    if ($green) { Set-VideoPane -Handle $green.MainWindowHandle }
-    Write-Host 'Ready. Closing launcher; both game windows remain open.' -ForegroundColor Green
-    exit 0
 }
-catch {
-    Write-Host ''
-    Write-Host $_.Exception.Message -ForegroundColor Red
+try {
+    if ($SetupSource) {
+        $source=$workspace.sources | Where-Object id -EQ $SetupSource | Select-Object -First 1
+        if (-not $source) { throw 'Source not found.' }
+        $adapter=Get-SetteePlatform -Id $source.adapter
+        Start-SourceClient $source $adapter -SignIn
+        exit 0
+    }
+    $launchPlan=Get-SetteeLaunchPlan $workspace $ProfileId
+    Write-LaunchLog ('Settee | '+$launchPlan.Profile.name)
+    if (Get-Process -Name 'GFNWindowMover' -ErrorAction SilentlyContinue) { throw 'Exit Window Mover before launching Settee.' }
+    $videos=@(); $games=@()
+    foreach ($entry in $launchPlan.Entries) {
+        if ($entry.Role -eq 'video') { $videos+= $entry } else { $games+= $entry }
+    }
+    foreach ($entry in $videos) {
+        $adapter=Get-SetteePlatform -Id $entry.Source.adapter
+        Start-SourceClient $entry.Source $adapter
+        Write-Host "Waiting for $($entry.Source.name)..."
+        $until=(Get-Date).AddSeconds(45)
+        do {
+            $window=Get-RunningWindow $adapter.ProcessName
+            if (-not $window) { Start-Sleep -Milliseconds 500 }
+        } until ($window -or (Get-Date) -ge $until)
+        if (-not $window) { throw "No visible window for $($entry.Source.name)." }
+        Set-VideoPane $window.MainWindowHandle $entry.Index $entry.Source $adapter
+        Write-Host 'If needed, select your device and start the stream in the client.'
+    }
+    foreach ($entry in $games) {
+        $gameAdapter=Get-SetteePlatform -Id $entry.Source.adapter
+        Start-SourceClient $entry.Source $gameAdapter
+        Wait-GfnGameAndPosition $entry
+    }
+    foreach ($entry in $videos) {
+        $adapter=Get-SetteePlatform -Id $entry.Source.adapter
+        $window=Get-RunningWindow $adapter.ProcessName
+        if ($window) { Set-VideoPane $window.MainWindowHandle $entry.Index $entry.Source $adapter }
+    }
+    Write-LaunchLog 'Ready. Closing launcher; game windows remain open.'
+    exit 0
+} catch {
+    Write-LaunchLog $_.Exception.Message
+    Write-Host "Diagnostic log: $logPath"
     [void](Read-Host 'Press Enter to close')
     exit 1
 }

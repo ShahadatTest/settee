@@ -1,6 +1,6 @@
 #define MyAppName "Settee"
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #define AppVersion "0.2.0"
 #endif
 
 [Setup]
@@ -36,5 +36,4 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 [Icons]
 Name: "{group}\Play Settee"; Filename: "{app}\Start-Settee.cmd"; WorkingDir: "{app}"
 Name: "{group}\Configure Settee"; Filename: "{app}\Configure-Settee.cmd"; WorkingDir: "{app}"
-Name: "{group}\Change application paths"; Filename: "{app}\Reset-Application-Paths.cmd"; WorkingDir: "{app}"
 Name: "{autodesktop}\Settee"; Filename: "{app}\Start-Settee.cmd"; WorkingDir: "{app}"; Tasks: desktopicon

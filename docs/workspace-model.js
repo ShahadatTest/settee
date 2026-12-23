@@ -1,0 +1,16 @@
+(function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.SetteeWorkspace=factory()})(typeof self!=='undefined'?self:this,function(){
+'use strict';
+const layouts={single:1,side:2,stack:2,grid:4};
+function rects(w,h,p){
+ const x=Math.floor(w*p.ratio/100),y=Math.floor(h*p.ratio/100),a=Math.floor(w/2),b=Math.floor(h/2);
+ const r=(x,y,width,height)=>({x,y,width,height});
+ switch(p.layout){case 'single':return [r(0,0,w,h)];case 'side':return [r(0,0,x,h),r(x,0,w-x,h)];case 'stack':return [r(0,0,w,y),r(0,y,w,h-y)];case 'grid':return [r(0,0,a,b),r(a,0,w-a,b),r(0,b,a,h-b),r(a,b,w-a,h-b)];default:throw Error('Invalid layout')}
+}
+function launchError(workspace,p,plugins){
+ const counts={};
+ for(const id of p.panes){const s=workspace.sources.find(x=>x.id===id);if(!s)return 'Assign a source to each pane.';const plugin=plugins.find(x=>x.id===s.adapter);if(!plugin)return 'Source plugin is unavailable.';counts[s.adapter]=(counts[s.adapter]||0)+1;if(counts[s.adapter]>plugin.maxInstances)return plugin.name+' currently supports only '+plugin.maxInstances+' simultaneous pane(s).'}
+ return '';
+}
+function defaults(plugin){return Object.fromEntries(plugin.fields.map(f=>[f.key,f.default]))}
+return {layouts,rects,launchError,defaults};
+});

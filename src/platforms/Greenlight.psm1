@@ -15,10 +15,11 @@ function Get-PlatformAdapter {
             )
         }
         LaunchArguments = {
-            param($Profile)
-            if ($Profile.xboxConsoleId) { "--connect=$($Profile.xboxConsoleId)" }
+            param($Settings)
+            if ($Settings.consoleId) { "--connect=$($Settings.consoleId)" }
         }
         MatchesProcess = { param($Name) $Name -ieq 'Greenlight' }
+        WindowPolicy = { param($Settings) @{Borderless=$Settings.borderless} }
         StripNativeBorder = $true
     }
 }
