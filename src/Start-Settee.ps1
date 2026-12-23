@@ -159,120 +159,56 @@ function Set-VideoPane {
 }
 
 
-function Get-GameForeground {
-    param($gameAdapter)
-    $h = [Settee.Native]::GetForegroundWindow()
-    if ($h -eq [IntPtr]::Zero) { return }
-    [uint32]$ownerId = 0
-    [void][Settee.Native]::GetWindowThreadProcessId($h, [ref]$ownerId)
-    $owner = Get-Process -Id $ownerId -ErrorAction SilentlyContinue
-    if (-not $owner -or -not (& $gameAdapter.MatchesProcess $owner.ProcessName)) { return }
-    $titleText = New-Object System.Text.StringBuilder 512
-    [void][Settee.Native]::GetWindowText($h, $titleText, $titleText.Capacity)
-    $rect = New-Object 'Settee.Native+RECT'
-    if (-not [Settee.Native]::GetWindowRect($h, [ref]$rect)) { return }
-    [pscustomobject]@{ Handle = $h; Title = $titleText.ToString(); Rect = $rect; Name = $owner.ProcessName }
-}
-
-function Set-GamePane {
-    param([IntPtr]$Handle,$Pane)
-    $pane = $Pane
-    $x = $pane.X
-    $w = $pane.Width
-    $right = $x + $w
-    $y=$pane.Y; $bottom=$y+$pane.Height
-    Write-LaunchLog "Target game pane: $x,$y $w x $($pane.Height)"
-    # Unlike Greenlight, GFN already uses a borderless game window.
-    # Do not alter its style or topmost flag.
-    if ([Settee.Native]::IsZoomed($Handle)) {
-        [void][Settee.Native]::ShowWindowAsync($Handle, 9)
-        Start-Sleep -Milliseconds 250
-    }
-    $settled = 0
-    $until = (Get-Date).AddSeconds(15)
-    while ((Get-Date) -lt $until) {
-        if (-not [Settee.Native]::IsWindow($Handle)) {
-            throw "GeForce NOW recreated its window. Run the launcher again with your game open."
-        }
-        $r = New-Object 'Settee.Native+RECT'
-        $valid = [Settee.Native]::GetWindowRect($Handle, [ref]$r)
-        if ($valid -and [Math]::Abs($r.Left - $x) -le 3 -and
-            [Math]::Abs($r.Top - $y) -le 3 -and
-            [Math]::Abs($r.Right - $right) -le 3 -and
-            [Math]::Abs($r.Bottom - $bottom) -le 3) {
-            $settled++
-            if ($settled -ge 30) {
-                Write-LaunchLog "Game positioned: $x,$y $w x $($pane.Height) physical pixels."
-                return
-            }
-        } else {
-            $settled = 0
-            # SWP_NOZORDER | SWP_NOACTIVATE: position only; no focus stealing.
-            $ok = [Settee.Native]::SetWindowPos($Handle, [IntPtr]::Zero, $x, $y, $w, $pane.Height, 0x14)
-            if (-not $ok) { throw "Windows rejected GeForce NOW's window position." }
-        }
-        Start-Sleep -Milliseconds 100
-    }
-    throw "GeForce NOW did not retain the right-hand position. Try again once the game has loaded."
-}
-
 function Wait-GfnGameAndPosition {
     param($Entry,$gameAdapter)
-    $previousDpi = [Settee.Native]::SetThreadDpiAwarenessContext([IntPtr](-4))
-    if ($previousDpi -eq [IntPtr]::Zero) { throw "Could not establish physical-pixel DPI coordinates." }
-    try {
-        $width = [Settee.Native]::GetSystemMetrics(0)
-        $height = [Settee.Native]::GetSystemMetrics(1)
-        Write-Host ''
-        Write-Host 'Start your game in GeForce NOW. Waiting for its game window...'
-        Write-Host 'If automatic detection does not work, press Ctrl+Alt+F10 INSIDE the game.'
-        $windowPolicy=& $gameAdapter.WindowPolicy $Entry.Source.settings
-        $until = (Get-Date).AddMinutes($windowPolicy.TimeoutMinutes)
-        $pane = @(Get-SetteePaneRects $width $height $launchPlan.Profile)[$Entry.Index]
-        Write-LaunchLog "Display detected: $width x $height physical pixels."
-        $candidate = [IntPtr]::Zero
-        $stable = 0
-        $seenWindowedHome = $false
-        while ((Get-Date) -lt $until) {
-            $window = Get-GameForeground $gameAdapter
-            if ($window) {
-                $r = $window.Rect
-                $full = ($r.Left -le 8 -and $r.Left -ge -16 -and
-                         $r.Top -le 8 -and $r.Top -ge -16 -and
-                         $r.Right -ge ($width - 8) -and
-                         $r.Bottom -ge ($height - 8))
-                $zoomed = [Settee.Native]::IsZoomed($window.Handle)
-                if ((& $gameAdapter.IsHomeWindow $window) -and (-not $full -or $zoomed)) { $seenWindowedHome = $true }
-                $hotkey = (([Settee.Native]::GetAsyncKeyState(0x11) -band 0x8000) -ne 0) -and
-                          (([Settee.Native]::GetAsyncKeyState(0x12) -band 0x8000) -ne 0) -and
-                          (([Settee.Native]::GetAsyncKeyState(0x79) -band 0x8000) -ne 0)
-                # Only auto-position a full-screen foreground GFN window,
-                # not its ordinary maximized/home window. Hotkey is explicit fallback.
-                $auto = $windowPolicy.AutoDetect -and (& $gameAdapter.TestGameWindow $window $full $zoomed $seenWindowedHome)
-                if ($hotkey -or $auto) {
-                    if ($candidate -eq $window.Handle) { $stable++ }
-                    else { $candidate = $window.Handle; $stable = 1 }
-                    if ($hotkey -or $stable -ge 15) {
-                        Write-LaunchLog "Positioning game window: $($window.Name) [$($window.Rect.Left),$($window.Rect.Top),$($window.Rect.Right),$($window.Rect.Bottom)]"
-                        try {
-                            Set-GamePane -Handle $window.Handle -Pane $pane
-                            # The streamer can recreate its window during the initial game transition.
-                            # Confirm the original handle is still active before completing.
-                            if ([Settee.Native]::IsWindow($window.Handle)) { return }
-                        } catch {
-                            Write-LaunchLog ("Position attempt failed: " + $_.Exception.Message)
-                            Write-Host 'Refocus the loaded game and press Ctrl+Alt+F10 to retry.'
-                        }
-                        $stable=0; $candidate=[IntPtr]::Zero
-                        Start-Sleep -Milliseconds 500
-                    }
-                } else { $stable = 0; $candidate = [IntPtr]::Zero }
-            } else { $stable = 0; $candidate = [IntPtr]::Zero }
-            Start-Sleep -Milliseconds 100
-        }
-        throw "No GeForce NOW game detected before the configured timeout. Run again and use Ctrl+Alt+F10 with the game focused."
+    $mover=Join-Path $PSScriptRoot 'Settee.WindowMover.exe'
+    if (-not (Test-Path -LiteralPath $mover -PathType Leaf)) {
+        $mover=Join-Path (Split-Path -Parent $PSScriptRoot) 'build\native\Settee.WindowMover.exe'
     }
-    finally { [void][Settee.Native]::SetThreadDpiAwarenessContext($previousDpi) }
+    if (-not (Test-Path -LiteralPath $mover -PathType Leaf)) { throw 'Settee.WindowMover.exe is missing. Reinstall Settee from its installer or run scripts\Build-Native.ps1 from source.' }
+    $previousDpi=[Settee.Native]::SetThreadDpiAwarenessContext([IntPtr](-4))
+    if ($previousDpi -eq [IntPtr]::Zero) { throw 'Could not establish physical-pixel DPI coordinates.' }
+    try {
+        $width=[Settee.Native]::GetSystemMetrics(0);$height=[Settee.Native]::GetSystemMetrics(1)
+        $pane=@(Get-SetteePaneRects $width $height $launchPlan.Profile)[$Entry.Index]
+    } finally { [void][Settee.Native]::SetThreadDpiAwarenessContext($previousDpi) }
+    $policy=& $gameAdapter.WindowPolicy $Entry.Source.settings
+    $timeout=[int]$policy.TimeoutMinutes*60
+    $generation=[guid]::NewGuid().ToString('N')
+    $dataDir=Split-Path -Parent $logPath
+    $control=Join-Path $dataDir ('mover-'+$Entry.Source.adapter+'.control')
+    $status=Join-Path $dataDir ('mover-'+$generation+'.status')
+    # The generation file supersedes an older lock without killing unrelated processes.
+    Set-Content -LiteralPath $control -Value $generation -Encoding ascii
+    $arguments=@(
+        '--process',$gameAdapter.ProcessName,
+        '--x',$pane.X,'--y',$pane.Y,'--width',$pane.Width,'--height',$pane.Height,
+        '--timeout',$timeout,'--auto',([string]$policy.AutoDetect),
+        '--log',('"' + $logPath + '"'),'--status',('"' + $status + '"'),
+        '--control',('"' + $control + '"'),'--generation',$generation
+    )
+    Write-LaunchLog "Starting bundled native WindowMover for $($Entry.Source.name): $($pane.X),$($pane.Y) $($pane.Width)x$($pane.Height)."
+    $worker=Start-Process -FilePath $mover -ArgumentList $arguments -PassThru
+    Write-Host 'Start your game. Ctrl+Alt+F10 selects the focused game; Ctrl+Alt+F11 stops the window lock.'
+    $until=(Get-Date).AddSeconds($timeout+10)
+    try {
+        do {
+            if (Test-Path -LiteralPath $status) {
+                try { $result=(Get-Content -LiteralPath $status -Raw -ErrorAction Stop).Trim() } catch { $result='' }
+                if ($result -eq 'positioned') {
+                    Write-LaunchLog "Native mover confirmed game pane (worker PID $($worker.Id)); background lock remains active."
+                    return
+                }
+                if ($result -eq 'cancelled' -or $result.StartsWith('error:')) { throw "Native mover: $result" }
+            }
+            $worker.Refresh()
+            if ($worker.HasExited) { throw "Native window mover exited with code $($worker.ExitCode). Check launcher.log." }
+            Start-Sleep -Milliseconds 200
+        } until ((Get-Date) -ge $until)
+        throw 'Native window mover did not confirm position before timeout.'
+    } finally {
+        if (Test-Path -LiteralPath $status) { Remove-Item -LiteralPath $status -Force -ErrorAction SilentlyContinue }
+    }
 }
 
 function Start-SourceClient($Source,$Adapter,[switch]$SignIn) {
@@ -300,7 +236,7 @@ try {
     }
     $launchPlan=Get-SetteeLaunchPlan $workspace $ProfileId
     Write-LaunchLog ('Settee | '+$launchPlan.Profile.name)
-    if (Get-Process -Name 'GFNWindowMover' -ErrorAction SilentlyContinue) { throw 'Exit Window Mover before launching Settee.' }
+    if (Get-Process -Name 'GFNWindowMover' -ErrorAction SilentlyContinue) { throw 'Exit the external GFNWindowMover before launching Settee. The bundled native mover replaces it.' }
     $entries=@($launchPlan.Entries | Sort-Object @{Expression={if($_.Role -eq 'video'){0}else{1}}})
     $states=@(Invoke-SetteeSourceLaunch -Entries $entries -Start {
         param($entry)
