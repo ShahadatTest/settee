@@ -71,7 +71,7 @@ try {
                     $workspace=Read-SetteeWorkspace
                     Json-Response $stream @{workspace=$workspace;plugins=$catalog}
                 } else {
-                    $files=@{'configure.html'='text/html; charset=utf-8';'workspace-ui.js'='application/javascript; charset=utf-8';'workspace-ui.css'='text/css; charset=utf-8';'workspace-model.js'='application/javascript; charset=utf-8';'icon.svg'='image/svg+xml'}
+                    $files=@{'configure.html'='text/html; charset=utf-8';'workspace-ui.js'='application/javascript; charset=utf-8';'workspace-ui.css'='text/css; charset=utf-8';'workspace-model.js'='application/javascript; charset=utf-8';'icon.svg'='image/svg+xml';'icon-mono.svg'='image/svg+xml';'themes.json'='application/json; charset=utf-8'}
                     if (-not $files.ContainsKey($route)) { Json-Response $stream @{error='Not found'} 404;continue }
                     Send-Response $stream 200 $files[$route] ([IO.File]::ReadAllBytes((Join-Path $web $route)))
                 }

@@ -11,7 +11,7 @@ Settee is a local-first Windows launcher that arranges independent gaming source
 1. Install [Greenlight](https://github.com/unknownskl/greenlight) and/or [GeForce NOW](https://www.nvidia.com/geforce-now/download/) separately.
 2. Install [Settee](https://github.com/mtaylor/settee/releases) or extract the portable ZIP.
 3. Open **Settee** from Start, or run **Settee.exe** in the portable folder. Your default profile is displayed first.
-4. Choose **Settings** to configure sources and **Profiles** to create or edit layouts.
+4. Choose **Settings** to select one of six arcade themes and configure sources and **Profiles** to create or edit layouts.
 5. Select **Play** to enter fullscreen. Each source opens independently and is docked into its assigned pane. Press **Esc** to reveal the native title bar and menu; use the fullscreen button to hide them again. The source menu provides open/reconnect and close controls.
 6. Choose **Profiles** or **Settings** during gameplay without ending the session; **Return to game** resumes it. **End session** or closing Settee requests graceful closure of the selected clients.
 

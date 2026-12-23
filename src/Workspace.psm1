@@ -52,7 +52,9 @@ function ConvertTo-SetteeWorkspace($InputObject) {
     }
     $default=Get-Value $InputObject 'defaultProfileId' ''
     if ($default -isnot [string] -or ($default -ne '' -and -not $profileIds.ContainsKey($default))) { throw 'Missing default profile.' }
-    [pscustomobject]@{schemaVersion=2;sources=@($sources);profiles=@($profiles);defaultProfileId=$default}
+    $theme=Get-Value $InputObject 'theme' 'arcade'
+    if ($theme -isnot [string] -or $theme -cnotin @('arcade','coinop','neon','fighting','16bit','highscore')) { throw 'Unknown appearance theme.' }
+    [pscustomobject]@{schemaVersion=2;sources=@($sources);profiles=@($profiles);defaultProfileId=$default;theme=$theme}
 }
 function Read-SetteeWorkspace {
     $path=Get-WorkspacePath

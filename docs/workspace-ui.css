@@ -3,3 +3,15 @@
 .home-profile{max-width:760px;margin:18px auto;display:flex;flex-direction:column;gap:18px}.home-title .subtle{margin:0 0 4px}.home-title h1{font-size:34px}.home-actions{justify-content:center;gap:12px}.home-actions .primary{min-width:150px}.desktop header{height:64px}.desktop #close{display:none}
 
 .brand-icon{background:url(icon.svg) center/contain no-repeat;width:42px;height:42px;border:0;padding:0;border-radius:10px}.brand-icon i{display:none}.brand{letter-spacing:-1.4px}.home-profile .screen{border-color:#534460}
+
+/* Neutral controls; player colors have equal status and are reserved for panes. */
+:root{--base:#141619;--p1:#ef4444;--p2:#3987f5;--panel:color-mix(in srgb,var(--base),white 5%);--panel2:color-mix(in srgb,var(--base),white 10%);--line:color-mix(in srgb,var(--base),white 20%);--text:#f0f0f0;--muted:#b9bdc4;--accent:#edf0f5;--blue:#edf0f5}
+.brand-icon{background-image:url(icon-mono.svg)}
+.nav.active{background:var(--panel2);color:var(--text)}
+.primary{background:var(--text);border-color:var(--text);color:var(--base)}
+.screen{background:var(--base);border-color:var(--line)}.pane{border-color:var(--base);color:#fff}
+.pane.seat-a{background:color-mix(in srgb,var(--p1),var(--base) 43%)}.pane.seat-b{background:color-mix(in srgb,var(--p2),var(--base) 43%)}.pane.empty{background:var(--panel2);color:var(--muted)}
+.panel input:not([type=checkbox]),.panel select,.layout-btn{background:var(--base)}.layout-btn.active{border-color:var(--text);color:var(--text)}
+.mini i{background:#7c818a}.active .mini i{background:#d7dae0}.source-icon{background:var(--panel2);color:var(--text)}.source-icon.game{background:var(--panel2)}
+#status{background:var(--panel2);color:var(--text)}.home-profile .screen{border-color:var(--line)}
+.theme-settings{margin-bottom:30px}.theme-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.theme-choice{text-align:left;display:grid;gap:8px;font-size:12px;padding:9px}.theme-choice.selected{border:2px solid var(--text);padding:8px}.theme-preview{height:52px;display:flex;padding:10px;gap:4px;border-radius:5px}.theme-preview i{display:block;flex:1;border-radius:4px}

@@ -1,19 +1,30 @@
 'use strict';
 const $=id=>document.getElementById(id),M=window.SetteeWorkspace;
 const desktop=!!window.chrome?.webview;
-let W,plugins,view=desktop?'home':'profiles',last='',busy=false;
+let W,plugins,themes=[],view=desktop?'home':'profiles',last='',busy=false;
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 const button=(label,fn,cls='')=>{const b=el('button',cls,label);b.type='button';b.onclick=()=>{if(!busy)Promise.resolve().then(fn).catch(e=>status(e.message,true))};return b};
 const clone=o=>JSON.parse(JSON.stringify(o)),uid=()=>crypto.randomUUID().replaceAll('-','');
 function status(msg='',error=false){$('status').textContent=msg;$('status').classList.toggle('error',error)}
 async function api(route,body){let response;try{response=await fetch('api/'+route,body===undefined?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}catch(e){throw Error('Cannot connect to Settee. Restart the application. Your unsaved edits are still visible.')}const result=await response.json();if(!response.ok)throw Error(result.error||'Configuration request failed.');return result}
 let keepalive=setInterval(()=>{if(!busy)api('ping',{}).catch(()=>{})},60000);
-async function save(next){busy=true;try{W=(await api('save',next)).workspace;status('Saved.')}finally{busy=false}}
+async function save(next){busy=true;try{W=(await api('save',next)).workspace;applyTheme();status('Saved.')}finally{busy=false}}
+function applyTheme(){
+ const t=themes.find(x=>x.id===W.theme)||themes[0];if(!t)return;
+ for(const [key,value] of Object.entries({base:t.base,p1:t.a,p2:t.b}))document.documentElement.style.setProperty('--'+key,value);
+ document.documentElement.dataset.theme=t.id;if(desktop)window.chrome.webview.postMessage({action:'theme',theme:t.id});
+}
+function themeSettings(root){
+ const wrap=el('section','panel theme-settings');wrap.append(el('h2','','Appearance'),el('p','','Choose an arcade colour theme. Your gaming profiles stay unchanged.'));
+ const cards=el('div','theme-grid');
+ for(const t of themes){const select=button('',async()=>{const n=clone(W);n.theme=t.id;await save(n);render()},'theme-choice '+(W.theme===t.id?'selected':''));select.setAttribute('aria-label',t.name);select.setAttribute('aria-pressed',String(W.theme===t.id));const mini=el('span','theme-preview'),a=el('i'),b=el('i');mini.style.background=t.base;a.style.background=t.a;b.style.background=t.b;mini.append(a,b);select.append(mini,el('span','',t.name));cards.append(select)}
+ wrap.append(cards);root.append(wrap)
+}
 function plugin(id){return plugins.find(x=>x.id===id)}
 function source(id){return W.sources.find(x=>x.id===id)}
 function nav(name){view=name;$('nav-profiles').classList.toggle('active',name==='profiles');$('nav-sources').classList.toggle('active',name==='sources');render()}
 function heading(title,sub,action){const h=el('div','head'),t=el('div');t.append(el('h1','',title),el('p','',sub));h.append(t);if(action)h.append(action);return h}
-function screen(p){const box=el('div','screen');M.rects(3840,2160,p).forEach((r,i)=>{const s=source(p.panes[i]),pane=el('div','pane '+(s?(plugin(s.adapter).role==='game'?'game':''):'empty'),s?s.name:'Choose source');Object.assign(pane.style,{left:100*r.x/3840+'%',top:100*r.y/2160+'%',width:100*r.width/3840+'%',height:100*r.height/2160+'%'});box.append(pane)});return box}
+function screen(p){const box=el('div','screen');M.rects(3840,2160,p).forEach((r,i)=>{const s=source(p.panes[i]),pane=el('div','pane '+(s?(i%2?'seat-b':'seat-a'):'empty'),s?s.name:'Choose source');Object.assign(pane.style,{left:100*r.x/3840+'%',top:100*r.y/2160+'%',width:100*r.width/3840+'%',height:100*r.height/2160+'%'});box.append(pane)});return box}
 function field(parent,label,type,value,change){const id=uid(),l=el('label','',label),e=el(type==='select'?'select':'input');e.id=id;l.htmlFor=id;if(type!=='select'){e.type=type;if(type==='checkbox'){e.checked=value;l.className='check';l.prepend(e);parent.append(l);e.onchange=()=>change(e.checked);return e}e.value=value;e.oninput=()=>change(type==='number'?Number(e.value):e.value)}else{e.onchange=()=>change(e.value)}parent.append(l,e);return e}
 function option(select,value,label,selected){const o=el('option','',label);o.value=value;o.selected=selected;select.append(o)}
 function render(){const root=$('view');root.replaceChildren();if(view==='home')home(root);else if(view==='profiles')profiles(root);else sources(root)}
@@ -43,7 +54,7 @@ function editProfile(existing, draft){const p=draft||clone(existing||{id:uid(),n
  function refresh(){right.replaceChildren(el('h2','','Preview'),screen(p));const err=M.launchError(W,p,plugins);if(err)right.append(el('p','warning',err+' You can still save this layout.'));const dims=M.rects(3840,2160,p);right.append(el('p','subtle','4K preview · '+dims.map(r=>r.width+' × '+r.height).join(' / ')))}
  refresh()
 }
-function sources(root){root.append(heading('My sources','Set up your gaming devices once and reuse them in any profile.',button('+ Add source',()=>editSource(),'primary')));const panel=el('div','panel');root.append(panel);for(const s of W.sources){const m=plugin(s.adapter),r=el('div','source-row'),ic=el('span','source-icon '+(m.role==='game'?'game':''),m.role==='game'?'PC':'X'),t=el('div','grow');t.append(el('strong','',s.name),el('p','',m.name+' · '+m.client));r.append(ic,t,button('Edit',()=>editSource(s)),button('Delete',async()=>{if(W.profiles.some(p=>p.panes.includes(s.id)))throw Error('Remove this source from its profiles before deleting.');if(!confirm('Delete '+s.name+'?'))return;const n=clone(W);n.sources=n.sources.filter(x=>x.id!==s.id);await save(n);render()},'danger'));panel.append(r)}if(!W.sources.length)panel.append(el('p','','No sources yet.'))}
+function sources(root){root.append(heading('Settings','Personalise Settee and manage your gaming sources.'));themeSettings(root);root.append(heading('My sources','Set up your gaming devices once and reuse them in any profile.',button('+ Add source',()=>editSource(),'primary')));const panel=el('div','panel');root.append(panel);for(const s of W.sources){const m=plugin(s.adapter),r=el('div','source-row'),ic=el('span','source-icon '+(m.role==='game'?'game':''),m.role==='game'?'PC':'X'),t=el('div','grow');t.append(el('strong','',s.name),el('p','',m.name+' · '+m.client));r.append(ic,t,button('Edit',()=>editSource(s)),button('Delete',async()=>{if(W.profiles.some(p=>p.panes.includes(s.id)))throw Error('Remove this source from its profiles before deleting.');if(!confirm('Delete '+s.name+'?'))return;const n=clone(W);n.sources=n.sources.filter(x=>x.id!==s.id);await save(n);render()},'danger'));panel.append(r)}if(!W.sources.length)panel.append(el('p','','No sources yet.'))}
 function editSource(existing,back=()=>nav('sources'),draft){const s=draft||clone(existing||{id:uid(),name:'',adapter:plugins[0].id,settings:M.defaults(plugins[0])});const root=$('view');root.replaceChildren(heading(existing?'Edit source':'Add source','Select a gaming platform.',button('Back',back,'quiet')));const panel=el('div','panel');panel.style.maxWidth='620px';root.append(panel);
  const select=field(panel,'Platform','select',s.adapter,v=>{s.adapter=v;s.settings=M.defaults(plugin(v));editSource(existing,back,s)});for(const m of plugins)option(select,m.id,m.name,m.id===s.adapter);select.disabled=!!existing;
  const m=plugin(s.adapter);const name=field(panel,'Source name','text',s.name,v=>s.name=v);name.placeholder=m.name;
@@ -57,4 +68,4 @@ $('nav-profiles').onclick=()=>nav('profiles');$('nav-sources').onclick=()=>nav('
 window.setteeNavigate=name=>{if(W)nav(name==='sources'?'sources':name==='home'?'home':'profiles')};
 if(desktop){$('close').hidden=true;document.body.classList.add('desktop');$('brand-home').onclick=e=>{e.preventDefault();nav('home')};}
 $('close').onclick=async()=>{try{await api('close',{});clearInterval(keepalive);$('view').replaceChildren(heading('Configuration closed','You can close this browser tab.'));status('')}catch(e){status(e.message,true)}};
-api('state').then(data=>{W=data.workspace;plugins=data.plugins;render()}).catch(e=>status(e.message,true));
+Promise.all([api('state'),fetch('themes.json',{cache:'no-store'}).then(r=>r.json())]).then(([data,palettes])=>{W=data.workspace;plugins=data.plugins;themes=palettes;applyTheme();render()}).catch(e=>status(e.message,true));

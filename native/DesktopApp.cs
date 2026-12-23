@@ -15,7 +15,7 @@ internal sealed class DesktopApp : Form {
     public sealed class Profile {public string id,name,layout;public int ratio;public string[] panes;}
     public sealed class Entry {public int index;public string name,process,role;public bool auto;}
     public sealed class Plan {public Profile profile;public Entry[] entries;}
-    public sealed class MessageData {public string action;public Plan plan;}
+    public sealed class MessageData {public string action,theme;public Plan plan;}
     sealed class Pane {
         public Entry Entry;public Panel Panel;public Label Label;public NativeDock.Attachment Dock;
         public IntPtr Candidate;public int Stable;public DateTime NextScan;public bool Closed,Starting;
@@ -32,7 +32,7 @@ internal sealed class DesktopApp : Form {
     readonly Timer timer=new Timer();
     readonly List<Pane> panes=new List<Pane>();
     Process server;string url,session;
-    Plan plan;bool playing,fullscreen,escapeHeld,closing,manualHeld;
+    Plan plan;bool playing,fullscreen,escapeHeld,closing,manualHeld,smokeDone;
     Rectangle normalBounds;FormWindowState normalState;
 
     DesktopApp(string baseDir,string testFile) {
@@ -40,10 +40,10 @@ internal sealed class DesktopApp : Form {
         data=Path.Combine((Environment.GetEnvironmentVariable("LOCALAPPDATA")??Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)),"Settee");
         Directory.CreateDirectory(data);log=Path.Combine(data,"launcher.log");
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="Settee";StartPosition=FormStartPosition.CenterScreen;Size=new Size(1100,760);MinimumSize=new Size(640,440);
-        AutoScaleMode=AutoScaleMode.None;BackColor=Color.FromArgb(32,26,40);ForeColor=Color.White;
-        header.GripStyle=ToolStripGripStyle.Hidden;header.BackColor=Color.FromArgb(51,43,64);header.ForeColor=Color.White;
+        AutoScaleMode=AutoScaleMode.None;BackColor=Color.FromArgb(20,22,25);ForeColor=Color.White;
+        header.GripStyle=ToolStripGripStyle.Hidden;header.BackColor=Color.FromArgb(35,38,43);header.ForeColor=Color.White;
         header.RenderMode=ToolStripRenderMode.Professional;header.Padding=new Padding(8,4,8,4);
-        header.Items.Add(new ToolStripLabel("settee.",Icon.ToBitmap()));
+        header.Items.Add(new ToolStripLabel("settee.",File.Exists(Path.Combine(root,"Settee.mono.png"))?Image.FromFile(Path.Combine(root,"Settee.mono.png")):Icon.ToBitmap()));
         header.Items.Add(new ToolStripSeparator());
         header.Items.Add(new ToolStripButton("Profiles",null,delegate{Navigate("profiles");}));
         header.Items.Add(new ToolStripButton("Settings",null,delegate{Navigate("sources");}));
@@ -81,7 +81,7 @@ internal sealed class DesktopApp : Form {
             core.WebMessageReceived+=OnMessage;
             core.NavigationCompleted+=async delegate(object sender,CoreWebView2NavigationCompletedEventArgs e){
                 if(e.IsSuccess&&!String.IsNullOrEmpty(smokeFile)){
-                    for(int i=0;i<100;i++){if(await core.ExecuteScriptAsync("!!document.querySelector('.home-profile')")=="true"){Write(smokeFile,"ready");break;}await Task.Delay(100);}
+                    for(int i=0;i<100;i++){if(await core.ExecuteScriptAsync("!!document.querySelector('.home-profile')")=="true"){await core.ExecuteScriptAsync("document.querySelector('.home-actions .primary').click()");break;}await Task.Delay(100);}
                 }
             };
             core.Navigate(url+"configure.html");
@@ -97,9 +97,28 @@ internal sealed class DesktopApp : Form {
         try {
             var msg=json.Deserialize<MessageData>(e.WebMessageAsJson);
             if(msg.action=="play"){StartSession(msg.plan);}
+            else if(msg.action=="theme"){ApplyTheme(msg.theme);}
             else if(msg.action=="close")Navigate("profiles");
             else if(msg.action=="resume"&&plan!=null)ShowGame();
         }catch(Exception ex){Log(ex.ToString());MessageBox.Show(ex.Message,"Settee");}
+    }
+    Color playerA=ColorTranslator.FromHtml("#EF4444"),playerB=ColorTranslator.FromHtml("#3987F5");
+    void ApplyTheme(string id){
+        string a="#EF4444",b="#3987F5",baseColor="#141619";
+        switch(id){
+            case "coinop":a="#FFCC00";b="#2678E8";baseColor="#171717";break;
+            case "neon":a="#00D9F5";b="#E94CC4";baseColor="#13131D";break;
+            case "fighting":a="#F67224";b="#367DDA";baseColor="#191919";break;
+            case "16bit":a="#E6C832";b="#8062DF";baseColor="#171921";break;
+            case "highscore":a="#F25246";b="#45C871";baseColor="#111A17";break;
+        }
+        playerA=ColorTranslator.FromHtml(a);playerB=ColorTranslator.FromHtml(b);BackColor=ColorTranslator.FromHtml(baseColor);games.BackColor=BackColor;
+        foreach(Pane pane in panes)ColourPane(pane);
+    }
+    void ColourPane(Pane p){
+        if(p.Entry==null){p.Panel.BackColor=BackColor;return;}
+        Color c=p.Entry.index%2==0?playerA:playerB;
+        p.Panel.BackColor=Color.FromArgb((c.R+BackColor.R*3)/4,(c.G+BackColor.G*3)/4,(c.B+BackColor.B*3)/4);
     }
     void Navigate(string page) {
         ExitFullscreen();
@@ -142,9 +161,9 @@ internal sealed class DesktopApp : Form {
         sourceMenu.DropDownItems.Clear();
         for(int i=0;i<n;i++){
             Entry entry=p.entries.FirstOrDefault(x=>x.index==i);
-            var pane=new Pane{Entry=entry,Panel=new Panel{BackColor=Color.FromArgb(41,35,51)}};
-            pane.Label=new Label{Dock=DockStyle.Fill,Text=entry==null?"Unused pane":entry.name+"\nStarting...",TextAlign=ContentAlignment.MiddleCenter,Font=new Font("Segoe UI",16),ForeColor=Color.FromArgb(197,186,207)};
-            pane.Panel.Controls.Add(pane.Label);games.Controls.Add(pane.Panel);panes.Add(pane);
+            var pane=new Pane{Entry=entry,Panel=new Panel{BackColor=Color.FromArgb(28,31,36)}};
+            pane.Label=new Label{Dock=DockStyle.Fill,Text=entry==null?"Unused pane":entry.name+"\nStarting...",TextAlign=ContentAlignment.MiddleCenter,Font=new Font("Segoe UI",16),ForeColor=Color.FromArgb(185,189,196)};
+            pane.Panel.Controls.Add(pane.Label);games.Controls.Add(pane.Panel);panes.Add(pane);ColourPane(pane);
             if(entry!=null){
                 var item=new ToolStripMenuItem(entry.name);
                 item.DropDownItems.Add("Open / reconnect",null,delegate{StartPane(pane);});
@@ -240,6 +259,13 @@ internal sealed class DesktopApp : Form {
             if(p.Dock==null){
                 var state=Read(PaneFile(p,"status"));if(state.Length>0)p.Label.Text=p.Entry.name+"\n"+state;
             }
+        }
+        if(!smokeDone&&!String.IsNullOrEmpty(smokeFile)&&panes.Count==2&&panes.All(p=>p.Dock!=null&&p.Dock.Embedded)){
+            smokeDone=true;
+            ExitFullscreen();Navigate("sources");
+            if(panes.Any(p=>NativeDock.IsWindowVisible(p.Dock.Target.Handle)))throw new Exception("Embedded clients remained visible in settings.");
+            ShowGame();EnterFullscreen();
+            Write(smokeFile,"ready");
         }
     }
     protected override void OnFormClosing(FormClosingEventArgs e){

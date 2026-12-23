@@ -1,0 +1,44 @@
+[
+  {
+    "id": "arcade",
+    "name": "Player 1 / Player 2",
+    "base": "#141619",
+    "a": "#EF4444",
+    "b": "#3987F5"
+  },
+  {
+    "id": "coinop",
+    "name": "Classic Coin-Op",
+    "base": "#171717",
+    "a": "#FFCC00",
+    "b": "#2678E8"
+  },
+  {
+    "id": "neon",
+    "name": "Neon Arcade",
+    "base": "#13131D",
+    "a": "#00D9F5",
+    "b": "#E94CC4"
+  },
+  {
+    "id": "fighting",
+    "name": "Retro Fighting",
+    "base": "#191919",
+    "a": "#F67224",
+    "b": "#367DDA"
+  },
+  {
+    "id": "16bit",
+    "name": "16-Bit",
+    "base": "#171921",
+    "a": "#E6C832",
+    "b": "#8062DF"
+  },
+  {
+    "id": "highscore",
+    "name": "High Score",
+    "base": "#111A17",
+    "a": "#F25246",
+    "b": "#45C871"
+  }
+]

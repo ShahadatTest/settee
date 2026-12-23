@@ -16,3 +16,4 @@ if ($LASTEXITCODE -ne 0) { throw 'Workspace host compilation failed.' }
 $desktop=Join-Path $OutputDir 'desktop'
 & dotnet build (Join-Path $root 'native\Settee.Desktop.csproj') -c Release -o $desktop --nologo
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $desktop 'Settee.exe'))) { throw 'Desktop application compilation failed.' }
+[IO.File]::WriteAllBytes((Join-Path $desktop 'Settee.mono.png'),[Convert]::FromBase64String((Get-Content (Join-Path $root 'native\Settee.mono.png.base64') -Raw)))

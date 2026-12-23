@@ -17,21 +17,34 @@ try {
     Copy-Item (Join-Path $build 'desktop\*') -Destination $stage -Recurse -Force
     Copy-Item (Join-Path $root 'src\*') -Destination $stage -Recurse -Force
     Copy-Item (Join-Path $root 'docs') -Destination (Join-Path $stage 'web') -Recurse -Force
-    $marker=Join-Path $temp 'ready'
+    # Use two synthetic Win32 clients via the real plugin launch path.
+    $xbox=Join-Path $stage 'Greenlight.exe';$pc=Join-Path $stage 'GeForceNOW.exe'
+    Copy-Item (Join-Path $build 'Settee.WindowTestHost.exe') $xbox
+    Copy-Item (Join-Path $build 'Settee.WindowTestHost.exe') $pc
+    $dataDir=Join-Path $env:LOCALAPPDATA 'Settee';New-Item -ItemType Directory -Force $dataDir | Out-Null
+    @{schemaVersion=2;theme='arcade';sources=@(@{id='xbox';name='Xbox test';adapter='greenlight';settings=@{executablePath=$xbox;consoleId='';borderless=$true}},@{id='pc';name='PC test';adapter='geforcenow';settings=@{executablePath=$pc;autoDetect=$true;timeoutMinutes=1}});profiles=@(@{id='together';name='Desktop test';layout='side';ratio=50;panes=@('xbox','pc')});defaultProfileId='together'} | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $dataDir 'workspace.json') -Encoding UTF8
+    $marker=Join-Path $temp 'ready' 
     $app=Start-Process (Join-Path $stage 'Settee.exe') -ArgumentList @('--smoke',('"'+$marker+'"')) -PassThru
     $until=(Get-Date).AddSeconds(50)
     while(-not(Test-Path $marker) -and (Get-Date) -lt $until){if($app.HasExited){break};Start-Sleep -Milliseconds 250}
     if(-not(Test-Path $marker)){
         $log=Join-Path $env:LOCALAPPDATA 'Settee\launcher.log'
         if(Test-Path $log){Get-Content $log | Write-Host}
-        throw 'Desktop WebView2 never rendered the default profile.'
+        throw 'Desktop WebView2 did not render the default profile and embed both synthetic clients.'
     }
     $app.Refresh()
     if(-not $app.CloseMainWindow()){throw 'Desktop window did not accept close.'}
     if(-not $app.WaitForExit(10000)){throw 'Desktop window did not close.'}
-    Write-Host 'Native desktop WebView2 rendered the default profile and shut down.'
+    $until=(Get-Date).AddSeconds(10)
+    do {
+        $remaining=@(Get-Process -Name 'GeForceNOW','Greenlight' -ErrorAction SilentlyContinue | Where-Object {try{$_.Path -like "$stage*"}catch{$false}})
+        if(-not $remaining.Count){break};Start-Sleep -Milliseconds 200
+    } until ((Get-Date) -ge $until)
+    if($remaining.Count){throw 'Closing the desktop did not close its synthetic clients.'}
+    Write-Host 'Native desktop rendered the default profile, launched/embedded both clients, navigated to settings, resumed fullscreen and closed both clients.' 
 } finally {
     if($app -and -not $app.HasExited){$app.Kill()}
+    Get-Process -Name 'GeForceNOW','Greenlight' -ErrorAction SilentlyContinue | Where-Object {try{$_.Path -like "$stage*"}catch{$false}} | Stop-Process -Force -ErrorAction SilentlyContinue
     $env:LOCALAPPDATA=$old
     Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
 }

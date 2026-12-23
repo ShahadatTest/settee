@@ -30,6 +30,16 @@ test('real browser saves profiles, plays, saves again and persists across reload
   await page.reload();
   await page.getByRole('heading',{name:'Saved after Play'}).waitFor();
   assert.equal((await fs.readFile(marker,'utf8')).trim(),'together');
+  await page.getByRole('button',{name:'Settings',exact:true}).click();
+  await page.getByRole('button',{name:'Neon Arcade',exact:true}).click();
+  await page.getByRole('button',{name:'Neon Arcade',exact:true}).waitFor();
+  await page.waitForFunction(()=>document.documentElement.dataset.theme==='neon');
+  await page.reload();
+  await page.getByRole('heading',{name:'Saved after Play'}).waitFor();
+  await page.waitForFunction(()=>document.documentElement.dataset.theme==='neon');
+  await page.getByRole('button',{name:'Settings',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'Neon Arcade',exact:true}).getAttribute('aria-pressed'),'true');
+
   await page.getByRole('button',{name:'Close',exact:true}).click();
   await page.getByRole('heading',{name:'Configuration closed'}).waitFor();
  }finally{
