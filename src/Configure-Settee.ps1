@@ -39,9 +39,15 @@ try {
     $prefix="/$token/"
     $workspace=Read-SetteeWorkspace
     $catalog=@(Get-SetteePlatformCatalog)
+    $logoFiles=@{}
+    foreach ($plugin in $catalog) {
+        if ($plugin.logo -and $plugin.logo -cmatch '^[a-z0-9-]+\.png$') {
+            $logoFiles["platform-logos/$($plugin.logo)"]='image/png'
+        }
+    }
     if ($ReadyFile) { Set-Content -LiteralPath $ReadyFile -Value "$origin$prefix" -Encoding ascii }
     if (-not $NoBrowser) { Start-Process "$origin${prefix}configure.html" }
-    Write-Host 'Settee v0.3.6 - Profiles and Sources. No games will start until you select Play.'
+    Write-Host 'Settee v0.3.7 - Profiles and Sources. No games will start until you select Play.'
     Write-Host 'Configuration is open in your browser. Use Close when finished.'
     Write-ConfigLog 'Local configuration server started.'
     $closed=$false; $idle=(Get-Date).AddMinutes(30)
@@ -72,6 +78,7 @@ try {
                     Json-Response $stream @{workspace=$workspace;plugins=$catalog}
                 } else {
                     $files=@{'configure.html'='text/html; charset=utf-8';'workspace-ui.js'='application/javascript; charset=utf-8';'workspace-ui.css'='text/css; charset=utf-8';'workspace-model.js'='application/javascript; charset=utf-8';'icon.svg'='image/svg+xml';'icon-mono.svg'='image/svg+xml';'themes.json'='application/json; charset=utf-8'}
+                    foreach ($key in $logoFiles.Keys) { $files[$key]=$logoFiles[$key] }
                     if (-not $files.ContainsKey($route)) { Json-Response $stream @{error='Not found'} 404;continue }
                     Send-Response $stream 200 $files[$route] ([IO.File]::ReadAllBytes((Join-Path $web $route)))
                 }

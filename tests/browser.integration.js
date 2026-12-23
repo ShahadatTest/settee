@@ -18,6 +18,13 @@ test('real browser saves profiles, plays, saves again and persists across reload
   const page=await browser.newPage();
   await page.goto(url+'configure.html');
   await page.getByRole('button',{name:'Edit',exact:true}).first().waitFor();
+  // Actual bundled logos are fetched through the loopback server (not the network).
+  assert.equal(await page.getByRole('button',{name:'Duplicate',exact:true}).count(),0);
+  assert.equal(await page.locator('.profile-card .pane .platform-logo').count(),2);
+  await page.waitForFunction(()=>Array.from(document.querySelectorAll('.profile-card .platform-logo')).every(i=>i.complete&&i.naturalWidth>0));
+  assert.equal(await page.locator('.profile-card .pane-name').first().textContent(),'My Xbox');
+  assert.equal(await page.locator('.profile-card .profile-tool').count(),2);
+  assert.match(await page.locator('.brand-icon').evaluate(e=>getComputedStyle(e).backgroundImage),/icon\.svg/);
   const brand=await page.locator('.brand').boundingBox();
   assert.ok(brand.y>=12,'Brand needs space above it');
   assert.equal(await page.getByRole('button',{name:'Profiles',exact:true}).getAttribute('aria-current'),'page');
@@ -36,6 +43,12 @@ test('real browser saves profiles, plays, saves again and persists across reload
   assert.equal((await fs.readFile(marker,'utf8')).trim(),'together');
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   assert.equal(await page.getByRole('button',{name:'Settings',exact:true}).getAttribute('aria-current'),'page');
+  await page.getByRole('button',{name:'+ Add source',exact:true}).click();
+  await page.getByRole('button',{name:'Xbox Remote Play',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'Xbox Remote Play',exact:true}).getAttribute('aria-pressed'),'true');
+  await page.getByRole('button',{name:'GeForce NOW',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'GeForce NOW',exact:true}).getAttribute('aria-pressed'),'true');
+  await page.getByRole('button',{name:'Cancel',exact:true}).click();
   const before=await page.locator('.theme-settings').boundingBox();
   await page.getByRole('button',{name:'Neon Arcade',exact:true}).click();
   await page.getByText('Saved.',{exact:true}).waitFor();

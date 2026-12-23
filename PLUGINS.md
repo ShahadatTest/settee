@@ -4,7 +4,9 @@ Settee separates **plugins**, **sources** (instances with settings) and **profil
 
 ## Source manifest
 
-Each plugin owns a JSON manifest beside its PowerShell module in `src/platforms/`. It declares `id`, `name`, `client`, `role` (video/game), `maxInstances`, optional `setup` text and `fields`. The configurator renders the source form generically from these fields and the Windows validator applies their constraints. Supported field types: text (maxLength and optional pattern), boolean, and integer (min/max). Each field has a key, label, default, optional help and advanced flag. The common `executablePath` field is optional to users; the launcher resolves and validates the named client executable.
+Each plugin owns a JSON manifest beside its PowerShell module in `src/platforms/`. It declares `id`, `name`, `client`, `role` (video/game), `maxInstances`, optional `setup` text, optional `logo` filename and `fields`. The configurator renders the source form generically from these fields and the Windows validator applies their constraints. Supported field types: text (maxLength and optional pattern), boolean, and integer (min/max). Each field has a key, label, default, optional help and advanced flag. The common `executablePath` field is optional to users; the launcher resolves and validates the named client executable.
+
+The optional logo is a lowercase PNG filename (letters, numbers and hyphens only) bundled in `docs/platform-logos/`. Use a transparent monochrome white mark for contrast on arcade colours. The local server serves only logos declared by reviewed plugin manifests. The UI falls back to the platform name when a logo is absent. The type picker is generated from registered plugins; do not add fake unsupported types.
 
 Example: Greenlight's manifest declares its console ID and borderless toggle. GeForce NOW declares auto-detection and timeout. No Xbox-specific form exists in the generic configurator. No passwords or tokens are accepted. Setup delegates sign-in to the installed client.
 

@@ -12,5 +12,6 @@ function launchError(workspace,p,plugins){
  return '';
 }
 function defaults(plugin){return Object.fromEntries(plugin.fields.map(f=>[f.key,f.default]))}
-return {layouts,rects,launchError,defaults};
+function logoPath(plugin){return typeof plugin?.logo==='string' && /^[a-z0-9-]+\.png$/.test(plugin.logo)?'platform-logos/'+plugin.logo:null}
+return {layouts,rects,launchError,defaults,logoPath};
 });

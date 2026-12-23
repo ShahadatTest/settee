@@ -53,6 +53,12 @@ try {
     $url=(Get-Content $ready -Raw).Trim();$origin=([uri]$url).GetLeftPart([System.UriPartial]::Authority)
     $state=Invoke-RestMethod ($url+'api/state')
     Assert ($state.plugins.Count -eq 2 -and $state.workspace.profiles.Count -eq 1) 'Local state failed.'
+    foreach ($plugin in $state.plugins) {
+        Assert ($plugin.logo -match '^[a-z0-9-]+\.png$') 'Plugin logo missing.'
+        $asset=Invoke-WebRequest -UseBasicParsing ($url+'platform-logos/'+$plugin.logo)
+        Assert ($asset.StatusCode -eq 200 -and $asset.Headers['Content-Type'] -eq 'image/png') 'Plugin logo was not served.'
+    }
+    Reject { Invoke-WebRequest -UseBasicParsing ($url+'platform-logos/not-bundled.png') }
     $html=Invoke-WebRequest -UseBasicParsing ($url+'configure.html')
     Assert ($html.Content -match 'Settee') 'Local UI failed.'
     $state.workspace.profiles[0].name='Updated via browser'

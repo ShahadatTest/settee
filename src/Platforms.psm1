@@ -22,6 +22,7 @@ function Get-SetteePlatformCatalog {
         $manifest = Get-Content -LiteralPath (Join-Path (Join-Path $PSScriptRoot 'platforms') "$id.json") -Raw | ConvertFrom-Json
         $adapter = Get-SetteePlatform -Id $id
         if ($manifest.id -ne $adapter.Id -or $manifest.role -ne $adapter.Role) { throw "Plugin manifest mismatch: $id" }
+        if ($manifest.PSObject.Properties['logo'] -and $manifest.logo -and $manifest.logo -cnotmatch '^[a-z0-9-]+\.png$') { throw "Invalid logo filename: $id" }
         $manifest
     }
 }
