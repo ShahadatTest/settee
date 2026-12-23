@@ -28,7 +28,7 @@ function themeSettings(root){
 }
 function plugin(id){return plugins.find(x=>x.id===id)}
 function source(id){return W.sources.find(x=>x.id===id)}
-function nav(name){view=name;$('nav-profiles').classList.toggle('active',name==='profiles');$('nav-sources').classList.toggle('active',name==='sources');render()}
+function nav(name){view=name;for(const [id,active] of [['nav-profiles',name!=='sources'],['nav-sources',name==='sources']]){const b=$(id);b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}render()}
 function heading(title,sub,action){const h=el('div','head'),t=el('div');t.append(el('h1','',title),el('p','',sub));h.append(t);if(action)h.append(action);return h}
 function screen(p){const box=el('div','screen');M.rects(3840,2160,p).forEach((r,i)=>{const s=source(p.panes[i]),pane=el('div','pane '+(s?(i%2?'seat-b':'seat-a'):'empty'),s?s.name:'Choose source');Object.assign(pane.style,{left:100*r.x/3840+'%',top:100*r.y/2160+'%',width:100*r.width/3840+'%',height:100*r.height/2160+'%'});box.append(pane)});return box}
 function field(parent,label,type,value,change){const id=uid(),l=el('label','',label),e=el(type==='select'?'select':'input');e.id=id;l.htmlFor=id;if(type!=='select'){e.type=type;if(type==='checkbox'){e.checked=value;l.className='check';l.prepend(e);parent.append(l);e.onchange=()=>change(e.checked);return e}e.value=value;e.oninput=()=>change(type==='number'?Number(e.value):e.value)}else{e.onchange=()=>change(e.value)}parent.append(l,e);return e}
@@ -72,6 +72,10 @@ function editSource(existing,back=()=>nav('sources'),draft){const s=draft||clone
  const a=el('div','actions');a.append(button('Save source',async()=>{await persist();back()},'primary'),button('Cancel',back));panel.append(a)}
 $('nav-profiles').onclick=()=>nav('profiles');$('nav-sources').onclick=()=>nav('sources');
 window.setteeNavigate=name=>{if(W)nav(name==='sources'?'sources':name==='home'?'home':'profiles')};
-if(desktop){$('close').hidden=true;document.body.classList.add('desktop');$('brand-home').onclick=e=>{e.preventDefault();nav('home')};}
+window.setteeSetSession=active=>{$('session-actions').hidden=!desktop||!active};
+if(desktop){
+ $('resume-game').onclick=()=>window.chrome.webview.postMessage({action:'resume'});
+ $('end-session').onclick=()=>window.chrome.webview.postMessage({action:'end-session'});
+ $('close').hidden=true;document.body.classList.add('desktop');$('brand-home').onclick=e=>{e.preventDefault();nav('home')};}
 $('close').onclick=async()=>{try{await api('close',{});clearInterval(keepalive);$('view').replaceChildren(heading('Configuration closed','You can close this browser tab.'));status('')}catch(e){status(e.message,true)}};
 Promise.all([api('state'),fetch('themes.json',{cache:'no-store'}).then(r=>r.json())]).then(([data,palettes])=>{W=data.workspace;plugins=data.plugins;themes=palettes;applyTheme();render()}).catch(e=>status(e.message,true));

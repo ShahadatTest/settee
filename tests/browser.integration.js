@@ -17,6 +17,10 @@ test('real browser saves profiles, plays, saves again and persists across reload
   browser=await chromium.launch({headless:true});
   const page=await browser.newPage();
   await page.goto(url+'configure.html');
+  await page.getByRole('button',{name:'Edit',exact:true}).first().waitFor();
+  const brand=await page.locator('.brand').boundingBox();
+  assert.ok(brand.y>=12,'Brand needs space above it');
+  assert.equal(await page.getByRole('button',{name:'Profiles',exact:true}).getAttribute('aria-current'),'page');
   await page.getByRole('button',{name:'Edit',exact:true}).first().click();
   await page.getByLabel('Profile name').fill('Browser profile');
   await page.getByRole('button',{name:'Save profile'}).click();
@@ -31,6 +35,7 @@ test('real browser saves profiles, plays, saves again and persists across reload
   await page.getByRole('heading',{name:'Saved after Play'}).waitFor();
   assert.equal((await fs.readFile(marker,'utf8')).trim(),'together');
   await page.getByRole('button',{name:'Settings',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'Settings',exact:true}).getAttribute('aria-current'),'page');
   const before=await page.locator('.theme-settings').boundingBox();
   await page.getByRole('button',{name:'Neon Arcade',exact:true}).click();
   await page.getByText('Saved.',{exact:true}).waitFor();

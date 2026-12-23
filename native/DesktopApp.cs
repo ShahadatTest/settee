@@ -28,9 +28,10 @@ internal sealed class DesktopApp : Form {
     readonly WebView2 web=new WebView2();
     readonly Panel games=new Panel();
     readonly MenuStrip header=new MenuStrip();
-    readonly ToolStripMenuItem resume=new ToolStripMenuItem("Return to game"), full=new ToolStripMenuItem("Full screen"), end=new ToolStripMenuItem("End session");
+    readonly ToolStripMenuItem full=new ToolStripMenuItem("Full screen"), end=new ToolStripMenuItem("End session");
     readonly ToolStripMenuItem sourceMenu=new ToolStripMenuItem("Sources"), sessionMenu=new ToolStripMenuItem("Session");
     readonly Timer escapeTimer=new Timer();
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x,int y);
     [DllImport("user32.dll")] static extern void mouse_event(uint flags,uint dx,uint dy,uint data,UIntPtr extra);
     [DllImport("user32.dll")] static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr extra);
@@ -44,17 +45,19 @@ internal sealed class DesktopApp : Form {
         root=baseDir;smokeFile=testFile;
         data=Path.Combine((Environment.GetEnvironmentVariable("LOCALAPPDATA")??Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)),"Settee");
         Directory.CreateDirectory(data);log=Path.Combine(data,"launcher.log");
-        Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="Settee";StartPosition=FormStartPosition.CenterScreen;Size=new Size(1100,760);MinimumSize=new Size(640,440);
+        Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);Text="Settee";StartPosition=FormStartPosition.Manual;MinimumSize=new Size(640,440);
+        Rectangle work=Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea;
+        int width=(int)(work.Width*0.90),height=(int)(work.Height*0.90);
+        Bounds=new Rectangle(work.Left+(work.Width-width)/2,work.Top+(work.Height-height)/2,width,height);
         AutoScaleMode=AutoScaleMode.None;BackColor=Color.FromArgb(20,22,25);ForeColor=Color.White;
         header.RenderMode=ToolStripRenderMode.System;
         header.BackColor=SystemColors.MenuBar;header.ForeColor=SystemColors.MenuText;
-        header.Items.Add(new ToolStripMenuItem("Profiles",null,delegate{Navigate("profiles");}));
-        header.Items.Add(new ToolStripMenuItem("Settings",null,delegate{Navigate("sources");}));
-        sessionMenu.DropDownItems.AddRange(new ToolStripItem[]{resume,sourceMenu,new ToolStripSeparator(),end});
+        header.Items.Add(new ToolStripMenuItem("Main menu",null,delegate{Navigate("profiles");}));
+        sessionMenu.DropDownItems.AddRange(new ToolStripItem[]{sourceMenu,new ToolStripSeparator(),end});
         header.Items.Add(sessionMenu);header.Items.Add(full);
         full.Alignment=ToolStripItemAlignment.Right;
         MainMenuStrip=header;
-        resume.Click+=delegate{ShowGame();};end.Click+=delegate{EndSession(true);Navigate("profiles");};full.Click+=delegate{if(plan!=null){ShowGame();EnterFullscreen();}};
+        end.Click+=delegate{EndSession(true);Navigate("profiles");};full.Click+=delegate{if(plan!=null){ShowGame();EnterFullscreen();}};
         web.Dock=DockStyle.Fill;web.DefaultBackgroundColor=BackColor;
         games.Dock=DockStyle.Fill;games.BackColor=BackColor;games.Visible=false;
         Controls.Add(web);Controls.Add(games);Controls.Add(header);header.Dock=DockStyle.Top;
@@ -63,6 +66,12 @@ internal sealed class DesktopApp : Form {
         timer.Interval=200;timer.Tick+=delegate{Tick();};
         escapeTimer.Interval=15;escapeTimer.Tick+=delegate{PollEscape();};
         Shown+=async delegate{await Initialise();};
+    }
+    // Retain the native caption buttons and window behaviour; request Windows'
+    // dark caption on supported versions (older systems retain their own styling).
+    protected override void OnHandleCreated(EventArgs e){
+        base.OnHandleCreated(e);int dark=1;
+        try{if(DwmSetWindowAttribute(Handle,20,ref dark,4)!=0)DwmSetWindowAttribute(Handle,19,ref dark,4);}catch(EntryPointNotFoundException){}
     }
     // Poll only Escape during fullscreen. Never install a system-wide keyboard
     // hook: a blocked UI thread must not delay input delivery to other apps.
@@ -102,7 +111,12 @@ internal sealed class DesktopApp : Form {
             core.WebMessageReceived+=OnMessage;
             core.NavigationCompleted+=async delegate(object sender,CoreWebView2NavigationCompletedEventArgs e){
                 if(e.IsSuccess&&!String.IsNullOrEmpty(smokeFile)){
-                    for(int i=0;i<100;i++){if(await core.ExecuteScriptAsync("!!document.querySelector('.home-profile')")=="true"){await core.ExecuteScriptAsync("document.querySelector('.home-actions .primary').click()");break;}await Task.Delay(100);}
+                    for(int i=0;i<100;i++){if(await core.ExecuteScriptAsync("!!document.querySelector('.home-profile')")=="true"){
+                        if(header.Visible){Log("Smoke test failed: native menu visible on startup.");break;}
+                        var area=Screen.FromControl(this).WorkingArea;
+                        if(Width<area.Width*0.85||Height<area.Height*0.85){Log("Smoke test failed: initial window is too small.");break;}
+                        await core.ExecuteScriptAsync("document.querySelector('.home-actions .primary').click()");break;
+                    }await Task.Delay(100);}
                 }
             };
             core.Navigate(url+"configure.html");
@@ -120,7 +134,8 @@ internal sealed class DesktopApp : Form {
             if(msg.action=="play"){StartSession(msg.plan);}
             else if(msg.action=="theme"){ApplyTheme(msg.theme);}
             else if(msg.action=="close")Navigate("profiles");
-            else if(msg.action=="resume"&&plan!=null)ShowGame();
+            else if(msg.action=="resume"&&plan!=null){ShowGame();EnterFullscreen();}
+            else if(msg.action=="end-session"&&plan!=null){EndSession(true);Navigate("profiles");}
         }catch(Exception ex){Log(ex.ToString());MessageBox.Show(ex.Message,"Settee");}
     }
     Color playerA=ColorTranslator.FromHtml("#EF4444"),playerB=ColorTranslator.FromHtml("#3987F5");
@@ -161,11 +176,14 @@ internal sealed class DesktopApp : Form {
     }
     void ExitFullscreen(){
         if(!fullscreen)return;
-        escapeTimer.Stop();fullscreen=false;FormBorderStyle=FormBorderStyle.Sizable;Bounds=normalBounds;WindowState=normalState;header.Visible=true;LayoutPanes();
+        escapeTimer.Stop();fullscreen=false;FormBorderStyle=FormBorderStyle.Sizable;Bounds=normalBounds;WindowState=normalState;UpdateHeader();LayoutPanes();
     }
     void UpdateHeader(){
         bool active=plan!=null;
-        sessionMenu.Visible=active;resume.Enabled=active&&!playing;end.Enabled=active;sourceMenu.Enabled=active;full.Visible=active;
+        header.Visible=active&&playing&&!fullscreen;
+        if(header.Visible)header.BringToFront();
+        sessionMenu.Visible=active;end.Enabled=active;sourceMenu.Enabled=active;full.Visible=active;
+        if(web.CoreWebView2!=null)web.CoreWebView2.ExecuteScriptAsync("window.setteeSetSession && window.setteeSetSession("+(active?"true":"false")+")");
         Text=active?"Settee — "+plan.profile.name:"Settee";
     }
     string PaneFile(Pane p,string ext){return Path.Combine(session,"pane-"+p.Entry.index+"."+ext);}
@@ -297,9 +315,19 @@ internal sealed class DesktopApp : Form {
             if(fullscreen||!header.Visible||FormBorderStyle!=FormBorderStyle.Sizable)throw new Exception("Escape failed to reveal the native menu.");
             if(panes.Any(p=>p.Dock==null||!p.Dock.Embedded))throw new Exception("Escape lost an embedded client.");
             Log("Escape restored the menu with both embedded clients intact.");
-            Navigate("sources");
+            Navigate("profiles");
+            if(header.Visible)throw new Exception("Native menu remained visible in configuration.");
+            var core=web.CoreWebView2;
+            await core.ExecuteScriptAsync("document.getElementById('nav-sources').click()");
+            for(int i=0;i<30;i++){
+                if(await core.ExecuteScriptAsync("document.querySelector('#view h1')?.textContent === 'Settings' && document.getElementById('nav-sources').getAttribute('aria-current') === 'page' && getComputedStyle(document.querySelector('header nav')).visibility === 'visible' && document.querySelector('.brand').getBoundingClientRect().top >= 12 && !document.getElementById('session-actions').hidden")=="true")break;
+                if(i==29)throw new Exception("HTML navigation or session controls failed.");
+                await Task.Delay(100);
+            }
             if(panes.Any(p=>NativeDock.IsWindowVisible(p.Dock.Target.Handle)))throw new Exception("Embedded clients remained visible in settings.");
-            ShowGame();EnterFullscreen();
+            await core.ExecuteScriptAsync("document.getElementById('resume-game').click()");
+            for(int i=0;i<40&&!fullscreen;i++)await Task.Delay(50);
+            if(!fullscreen||!playing||header.Visible)throw new Exception("HTML Return to game did not restore fullscreen.");
             Write(smokeFile,"ready");
         }catch(Exception e){Log("Smoke test failed: "+e.ToString());}
     }
