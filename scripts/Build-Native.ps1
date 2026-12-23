@@ -11,3 +11,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Native window mover compilation failed.' }
 
 & $csc /nologo /target:winexe /optimize+ /platform:anycpu /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "/out:$OutputDir\Settee.WorkspaceHost.exe" (Join-Path $root 'native\WorkspaceHost.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Workspace host compilation failed.' }
+
+[IO.File]::WriteAllBytes((Join-Path $root 'native\Settee.ico'),[Convert]::FromBase64String((Get-Content (Join-Path $root 'native\Settee.ico.base64') -Raw)))
+$desktop=Join-Path $OutputDir 'desktop'
+& dotnet build (Join-Path $root 'native\Settee.Desktop.csproj') -c Release -o $desktop --nologo
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $desktop 'Settee.exe'))) { throw 'Desktop application compilation failed.' }

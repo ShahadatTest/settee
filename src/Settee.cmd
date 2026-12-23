@@ -1,2 +1,2 @@
 @echo off
-call "%~dp0Configure-Settee.cmd"
+start "" "%~dp0Settee.exe"

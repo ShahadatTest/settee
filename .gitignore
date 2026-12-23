@@ -7,3 +7,6 @@ applications.json
 launcher.json
 settee.json
 .DS_Store
+native/Settee.ico
+native/obj/
+native/bin/

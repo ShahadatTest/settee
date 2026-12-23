@@ -1,5 +1,5 @@
 # Windows PowerShell 5.1+; run as the same normal Windows user as both apps.
-param([switch]$Configure,[string]$ProfileId,[string]$SetupSource,[int]$PaneIndex=-1,[string]$WorkspaceSession)
+param([switch]$Configure,[string]$ProfileId,[string]$SetupSource,[int]$PaneIndex=-1,[string]$WorkspaceSession,[switch]$DesktopClientOnly)
 $ErrorActionPreference = 'Stop'
 if ($Configure) { & (Join-Path $PSScriptRoot 'Configure-Settee.ps1'); exit $LASTEXITCODE }
 $ProgressPreference = 'SilentlyContinue'
@@ -290,6 +290,22 @@ try {
         exit 0
     }
     $launchPlan=Get-SetteeLaunchPlan $workspace $ProfileId
+    if ($DesktopClientOnly) {
+        $entry=$launchPlan.Entries | Where-Object Index -EQ $PaneIndex | Select-Object -First 1
+        if (-not $entry -or -not $WorkspaceSession -or -not (Test-Path (Join-Path $WorkspaceSession 'ready'))) { throw 'Invalid desktop launch request.' }
+        try {
+            Assert-PaneActive $entry
+            $adapter=Get-SetteePlatform -Id $entry.Source.adapter
+            Set-PaneStatus $entry 'Starting client...'
+            Start-SourceClient $entry.Source $adapter -Entry $entry
+            Set-PaneStatus $entry 'Waiting for client window...'
+        } catch {
+            Set-PaneStatus $entry ('Unavailable: '+$_.Exception.Message)
+            Write-LaunchLog $_.Exception.Message
+            exit 1
+        } finally { Remove-Item -LiteralPath (Get-PaneFile $entry 'busy') -ErrorAction SilentlyContinue }
+        exit 0
+    }
     Write-LaunchLog ('Settee | '+$launchPlan.Profile.name)
     if (Get-Process -Name 'GFNWindowMover' -ErrorAction SilentlyContinue) { throw 'Exit the external GFNWindowMover before launching Settee. The bundled native mover replaces it.' }
     if (-not $WorkspaceSession) { $WorkspaceSession=Start-WorkspaceHost $launchPlan }

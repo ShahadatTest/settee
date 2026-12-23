@@ -1,4 +1,4 @@
-param([ValidatePattern('^\d+\.\d+\.\d+(-[A-Za-z0-9.-]+)?$')][string]$Version = '0.3.0')
+param([ValidatePattern('^\d+\.\d+\.\d+(-[A-Za-z0-9.-]+)?$')][string]$Version = '0.3.1')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $dist = Join-Path $root 'dist'
@@ -7,6 +7,7 @@ New-Item -ItemType Directory -Force -Path $dist,$stage | Out-Null
 Copy-Item -Path (Join-Path $root 'src\*') -Destination $stage -Recurse -Force
 & (Join-Path $PSScriptRoot 'Build-Native.ps1')
 Copy-Item -LiteralPath (Join-Path $root 'build\native\Settee.WindowMover.exe'),(Join-Path $root 'build\native\Settee.WorkspaceHost.exe') -Destination $stage -Force
+Copy-Item -Path (Join-Path $root 'build\native\desktop\*') -Destination $stage -Recurse -Force
 $web = Join-Path $stage 'web'
 New-Item -ItemType Directory -Force -Path $web | Out-Null
 Copy-Item -Path (Join-Path $root 'docs\*') -Destination $web -Recurse -Force

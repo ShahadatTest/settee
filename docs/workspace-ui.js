@@ -1,11 +1,12 @@
 'use strict';
 const $=id=>document.getElementById(id),M=window.SetteeWorkspace;
-let W,plugins,view='profiles',last='',busy=false;
+const desktop=!!window.chrome?.webview;
+let W,plugins,view=desktop?'home':'profiles',last='',busy=false;
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 const button=(label,fn,cls='')=>{const b=el('button',cls,label);b.type='button';b.onclick=()=>{if(!busy)Promise.resolve().then(fn).catch(e=>status(e.message,true))};return b};
 const clone=o=>JSON.parse(JSON.stringify(o)),uid=()=>crypto.randomUUID().replaceAll('-','');
 function status(msg='',error=false){$('status').textContent=msg;$('status').classList.toggle('error',error)}
-async function api(route,body){let response;try{response=await fetch('api/'+route,body===undefined?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}catch(e){throw Error('Cannot connect to Settee. Open Settee from the Start menu in a new tab. Your unsaved changes remain in this tab.')}const result=await response.json();if(!response.ok)throw Error(result.error||'Configuration request failed.');return result}
+async function api(route,body){let response;try{response=await fetch('api/'+route,body===undefined?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}catch(e){throw Error('Cannot connect to Settee. Restart the application. Your unsaved edits are still visible.')}const result=await response.json();if(!response.ok)throw Error(result.error||'Configuration request failed.');return result}
 let keepalive=setInterval(()=>{if(!busy)api('ping',{}).catch(()=>{})},60000);
 async function save(next){busy=true;try{W=(await api('save',next)).workspace;status('Saved.')}finally{busy=false}}
 function plugin(id){return plugins.find(x=>x.id===id)}
@@ -15,10 +16,20 @@ function heading(title,sub,action){const h=el('div','head'),t=el('div');t.append
 function screen(p){const box=el('div','screen');M.rects(3840,2160,p).forEach((r,i)=>{const s=source(p.panes[i]),pane=el('div','pane '+(s?(plugin(s.adapter).role==='game'?'game':''):'empty'),s?s.name:'Choose source');Object.assign(pane.style,{left:100*r.x/3840+'%',top:100*r.y/2160+'%',width:100*r.width/3840+'%',height:100*r.height/2160+'%'});box.append(pane)});return box}
 function field(parent,label,type,value,change){const id=uid(),l=el('label','',label),e=el(type==='select'?'select':'input');e.id=id;l.htmlFor=id;if(type!=='select'){e.type=type;if(type==='checkbox'){e.checked=value;l.className='check';l.prepend(e);parent.append(l);e.onchange=()=>change(e.checked);return e}e.value=value;e.oninput=()=>change(type==='number'?Number(e.value):e.value)}else{e.onchange=()=>change(e.value)}parent.append(l,e);return e}
 function option(select,value,label,selected){const o=el('option','',label);o.value=value;o.selected=selected;select.append(o)}
-function render(){const root=$('view');root.replaceChildren();if(view==='profiles')profiles(root);else sources(root)}
+function render(){const root=$('view');root.replaceChildren();if(view==='home')home(root);else if(view==='profiles')profiles(root);else sources(root)}
+async function playProfile(p){busy=true;try{const result=await api('play',{id:p.id});if(desktop){window.chrome.webview.postMessage({action:'play',plan:result.plan});status('')}else status('Starting '+p.name+'. You can return here to edit your profiles.')}finally{busy=false}}
+function home(root){
+ const p=W.profiles.find(x=>x.id===W.defaultProfileId)||W.profiles[0];
+ if(!p){nav('profiles');return}
+ const content=el('div','home-profile'),head=el('div','home-title');root.append(content);
+ head.append(el('p','subtle','Default profile'),el('h1','',p.name));content.append(head,screen(p));
+ const actions=el('div','actions home-actions'),play=button('Play',()=>playProfile(p),'primary');
+ const err=M.launchError(W,p,plugins);play.disabled=!!err;actions.append(play,button('Change profile',()=>nav('profiles')),button('Edit profile',()=>editProfile(p)));content.append(actions);
+ if(err)content.append(el('p','warning',err));
+}
 function profiles(root){root.append(heading('My profiles','Choose a setup and start playing.',button('+ New profile',()=>editProfile(), 'primary')));const cards=el('div','cards');root.append(cards);
  for(const p of W.profiles){const card=el('article','card');card.append(screen(p),el('h2','',p.name),el('p','',p.panes.length+' pane'+(p.panes.length===1?'':'s')+(W.defaultProfileId===p.id?' · Default':'')));
- const a=el('div','actions'),err=M.launchError(W,p,plugins),play=button('Play',async()=>{busy=true;try{await api('play',{id:p.id});status('Starting '+p.name+'. You can return here to edit your profiles.')}finally{busy=false}},'primary');play.disabled=!!err;a.append(play,button('Edit',()=>editProfile(p)),button('Duplicate',()=>editProfile({...clone(p),id:uid(),name:p.name+' copy'})),button('Delete',async()=>{if(!confirm('Delete '+p.name+'?'))return;const n=clone(W);n.profiles=n.profiles.filter(x=>x.id!==p.id);if(n.defaultProfileId===p.id)n.defaultProfileId=n.profiles[0]?.id||'';await save(n);render()},'danger'));card.append(a);if(err)card.append(el('p','warning',err));cards.append(card)}
+ const a=el('div','actions'),err=M.launchError(W,p,plugins),play=button('Play',()=>playProfile(p),'primary');play.disabled=!!err;a.append(play,button('Edit',()=>editProfile(p)),button('Duplicate',()=>editProfile({...clone(p),id:uid(),name:p.name+' copy'})),button('Delete',async()=>{if(!confirm('Delete '+p.name+'?'))return;const n=clone(W);n.profiles=n.profiles.filter(x=>x.id!==p.id);if(n.defaultProfileId===p.id)n.defaultProfileId=n.profiles[0]?.id||'';await save(n);render()},'danger'));card.append(a);if(err)card.append(el('p','warning',err));cards.append(card)}
  if(!W.profiles.length)cards.append(el('div','empty-state','Create your first profile.'))
 }
 function editProfile(existing, draft){const p=draft||clone(existing||{id:uid(),name:'New profile',layout:'side',ratio:50,panes:['','']});const root=$('view');root.replaceChildren(heading(existing?'Edit profile':'New profile','Choose a layout, then assign your sources.',button('Back',()=>nav('profiles'),'quiet')));const wrap=el('div','editor'),left=el('div','panel'),right=el('div','panel');wrap.append(left,right);root.append(wrap);
@@ -43,5 +54,7 @@ function editSource(existing,back=()=>nav('sources'),draft){const s=draft||clone
  if(m.setup){panel.append(el('p','hint',m.setup.help),button(m.setup.label,async()=>{await persist();await api('setup',{id:s.id});status('Client opened. Complete sign-in there, then return to Settee.')}))}
  const a=el('div','actions');a.append(button('Save source',async()=>{await persist();back()},'primary'),button('Cancel',back));panel.append(a)}
 $('nav-profiles').onclick=()=>nav('profiles');$('nav-sources').onclick=()=>nav('sources');
+window.setteeNavigate=name=>{if(W)nav(name==='sources'?'sources':name==='home'?'home':'profiles')};
+if(desktop){$('close').hidden=true;document.body.classList.add('desktop');$('brand-home').onclick=e=>{e.preventDefault();nav('home')};}
 $('close').onclick=async()=>{try{await api('close',{});clearInterval(keepalive);$('view').replaceChildren(heading('Configuration closed','You can close this browser tab.'));status('')}catch(e){status(e.message,true)}};
 api('state').then(data=>{W=data.workspace;plugins=data.plugins;render()}).catch(e=>status(e.message,true));

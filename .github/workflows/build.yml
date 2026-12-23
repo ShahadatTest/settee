@@ -20,6 +20,7 @@ jobs:
           .\tests\Launch.Tests.ps1
           .\tests\NativeMover.Tests.ps1
           .\tests\WorkspaceHost.Tests.ps1
+          .\tests\Desktop.Tests.ps1
       - name: Validate browser configurator
         shell: pwsh
         run: |
@@ -36,7 +37,7 @@ jobs:
       - name: Package per-user installer and portable ZIP
         shell: powershell
         run: |
-          $version = '0.3.0'
+          $version = '0.3.1'
           if ($env:GITHUB_REF_TYPE -eq 'tag') { $version = $env:GITHUB_REF_NAME.Substring(1) }
           .\scripts\Build.ps1 -Version $version
       - uses: actions/upload-artifact@v4

@@ -103,10 +103,9 @@ internal static class WindowMover {
             // Explicit hotkey selects only the focused target, even if already resized.
             if(manual) {if(c.Foreground)return c;continue;}
             if(!opt.Auto)continue;
-            // Never choose a maximized catalogue. Display a game window as soon as
-            // the streaming process is visible/full-screen, even without focus.
+            // Accept the visible client even before a game creates a fullscreen window.
             bool popup=(GetWindowLong(c.Handle,-16)&unchecked((int)0x80000000))!=0;
-            bool ready=!c.Zoomed && ((c.Streamer && (c.Full||c.Foreground)) || (c.Foreground&&c.Full&&(!c.Generic||seenHome||popup)));
+            bool ready=true;
             if(!ready)continue;
             int rank=(c.Streamer?100:0)+(c.Foreground?20:0)+(c.Full?10:0)+(!c.Generic?1:0);
             if(rank>score){score=rank;best=c;}

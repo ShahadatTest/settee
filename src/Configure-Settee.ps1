@@ -1,5 +1,5 @@
 # Local-only configuration server. No administrator rights, cloud, or persistent service.
-param([switch]$NoBrowser,[string]$ReadyFile)
+param([switch]$NoBrowser,[string]$ReadyFile,[switch]$Desktop)
 $ErrorActionPreference='Stop'
 Import-Module (Join-Path $PSScriptRoot 'Workspace.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Platforms.psm1') -Force
@@ -41,7 +41,7 @@ try {
     $catalog=@(Get-SetteePlatformCatalog)
     if ($ReadyFile) { Set-Content -LiteralPath $ReadyFile -Value "$origin$prefix" -Encoding ascii }
     if (-not $NoBrowser) { Start-Process "$origin${prefix}configure.html" }
-    Write-Host 'Settee v0.3.0 - Profiles and Sources. No games will start until you select Play.'
+    Write-Host 'Settee v0.3.1 - Profiles and Sources. No games will start until you select Play.'
     Write-Host 'Configuration is open in your browser. Use Close when finished.'
     Write-ConfigLog 'Local configuration server started.'
     $closed=$false; $idle=(Get-Date).AddMinutes(30)
@@ -71,7 +71,7 @@ try {
                     $workspace=Read-SetteeWorkspace
                     Json-Response $stream @{workspace=$workspace;plugins=$catalog}
                 } else {
-                    $files=@{'configure.html'='text/html; charset=utf-8';'workspace-ui.js'='application/javascript; charset=utf-8';'workspace-ui.css'='text/css; charset=utf-8';'workspace-model.js'='application/javascript; charset=utf-8'}
+                    $files=@{'configure.html'='text/html; charset=utf-8';'workspace-ui.js'='application/javascript; charset=utf-8';'workspace-ui.css'='text/css; charset=utf-8';'workspace-model.js'='application/javascript; charset=utf-8';'icon.svg'='image/svg+xml'}
                     if (-not $files.ContainsKey($route)) { Json-Response $stream @{error='Not found'} 404;continue }
                     Send-Response $stream 200 $files[$route] ([IO.File]::ReadAllBytes((Join-Path $web $route)))
                 }
@@ -90,6 +90,14 @@ try {
                         $workspace=Read-SetteeWorkspace
                         $plan=Get-SetteeLaunchPlan $workspace ([string]$data.id)
                         $id=$plan.Profile.id
+                        if ($Desktop) {
+                            $panes=@(foreach ($entry in $plan.Entries) {
+                                $adapter=Get-SetteePlatform -Id $entry.Source.adapter
+                                @{index=$entry.Index;name=$entry.Source.name;process=$adapter.ProcessName;role=$entry.Role;auto=($(if($entry.Role -eq 'game'){$entry.Source.settings.autoDetect}else{$true}))}
+                            })
+                            Json-Response $stream @{ok=$true;plan=@{profile=$plan.Profile;entries=$panes}}
+                            continue
+                        }
                         $script=Join-Path $PSScriptRoot 'Start-Settee.ps1'
                         Start-Process powershell.exe -WindowStyle Hidden -ArgumentList '-NoLogo','-NoProfile','-STA','-ExecutionPolicy','RemoteSigned','-File',('"' + $script + '"'),'-ProfileId',$id
                         Json-Response $stream @{ok=$true};Write-ConfigLog 'Profile launched; configuration remains open.'
