@@ -4,9 +4,11 @@
 
 **One screen. Two adventures.**
 
-Settee is a free, local-first Windows gaming launcher that lets you put independent gaming sessions side by side on the same TV or monitor. Play together from your sofa, even when a game does not offer native split-screen.
+Settee is a free, open-source, local-first Windows gaming launcher that lets you put independent gaming sessions side by side on the same TV or monitor. Play together from your sofa, even when a game does not offer native split-screen.
 
-[Download Windows installer](https://github.com/mtaylor/settee/releases) · [Report a problem](https://github.com/mtaylor/settee/issues)
+[Website](https://mtaylor.github.io/settee/) · [Download for Windows](https://github.com/mtaylor/settee/releases/latest) · [Report a problem](https://github.com/mtaylor/settee/issues) · [Contribute](CONTRIBUTING.md)
+
+Licensed under [MIT](LICENSE). Everyone is welcome to use, fork and contribute to Settee.
 
 ## What you can do
 
@@ -77,9 +79,14 @@ Settings live at `%LOCALAPPDATA%\Settee\workspace.json`; diagnostic logs are in 
 
 ## Contribute
 
-Settee uses a lightweight Windows desktop shell, WebView2, PowerShell and native Win32 helpers. Its reviewed plugin architecture supports platform-specific launch and settings logic, including logos and source metadata. New platform support and compatibility testing are welcome.
+Settee is now a public, community-driven project. You don't need to be a developer to help.
 
-[Plugin contract](PLUGINS.md) · [Contribution guide](CONTRIBUTING.md)
+- **Test and report bugs:** try Settee with your Windows version, GPU, controllers and display setup. [Open an issue](https://github.com/mtaylor/settee/issues/new) with reproducible steps; remove personal details and credentials from logs.
+- **Suggest improvements:** share ideas for easier setup, layouts, accessibility, input handling and gaming clients in [GitHub Issues](https://github.com/mtaylor/settee/issues).
+- **Build an adapter:** help bring more remote-play, cloud-gaming and local gaming clients to Settee using the [plugin contract](PLUGINS.md).
+- **Contribute code or documentation:** [fork the repository](https://github.com/mtaylor/settee/fork), make a focused change, run the relevant tests and open a pull request.
+
+Start with the [contribution guide](CONTRIBUTING.md). New platform support should be tested on Windows before being advertised as supported.
 
 ## Development
 
@@ -101,8 +108,8 @@ node --test tests/config.test.js tests/workspace.test.js
 powershell -NoProfile -File .\scripts\Build.ps1 -Version 0.3.7
 ```
 
-GitHub Actions compiles and tests PowerShell, runs JS tests and builds an Inno Setup installer, portable ZIP and SHA-256 checksums. Version tags publish preview releases automatically. An explicit `Release vX.Y.Z` commit on main also creates its tag and preview release only after the Windows build and tests pass. GitHub Pages is prepared but disabled until the repository is made public. No third-party binaries are redistributed.
+GitHub Actions compiles and tests PowerShell, runs JS tests and builds an Inno Setup installer, portable ZIP and SHA-256 checksums. Version tags publish preview releases automatically. An explicit `Release vX.Y.Z` commit on main also creates its tag and preview release only after the Windows build and tests pass. The public project website is hosted on [GitHub Pages](https://mtaylor.github.io/settee/) from the `docs/` directory. No third-party binaries are redistributed.
 
-MIT licensed, independent of Microsoft, Xbox, NVIDIA and Greenlight.
+[MIT licensed](LICENSE), independent of Microsoft, Xbox, NVIDIA and Greenlight.
 
 Platform marks identify compatible third-party services only, not endorsement. See [logo sources](docs/platform-logos/ATTRIBUTION.md).

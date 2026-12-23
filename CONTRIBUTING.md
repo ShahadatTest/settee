@@ -1,6 +1,17 @@
 # Contributing to Settee
 
+Thanks for helping build Settee! The project is public and licensed under [MIT](LICENSE). Bug reports, compatibility testing, documentation, feature suggestions and new adapters are all welcome.
+
 The first goal is a reliable two-window setup for Greenlight and GeForce NOW on Windows. Do not expand scope at the cost of the simple default flow.
+
+## Get involved
+
+1. Browse [open issues](https://github.com/mtaylor/settee/issues) or open one to describe your idea.
+2. For code or documentation changes, [fork Settee](https://github.com/mtaylor/settee/fork) and create a branch for your change.
+3. Run the applicable tests in the [README](README.md), noting any manual Windows testing you performed.
+4. Open a pull request against `main`. Explain the change and any limitations. Contributions are made under the project's MIT licence.
+
+For new gaming clients, start with the [plugin contract](PLUGINS.md).
 
 ## Reproduce first
 
