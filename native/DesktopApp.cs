@@ -60,7 +60,10 @@ internal sealed class DesktopApp : Form {
     }
     void Log(string text){try{File.AppendAllText(log,DateTime.Now.ToString("s")+" [desktop] "+text+Environment.NewLine);}catch{}}
     static string Quote(string s){return "\""+s+"\"";}
-    static string Read(string p){try{return File.ReadAllText(p).Trim();}catch{return "";}}
+    static string Read(string p){
+        try{using(var stream=new FileStream(p,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
+            using(var reader=new StreamReader(stream))return reader.ReadToEnd().Trim();}catch{return "";}
+    }
     static void Write(string p,string s){File.WriteAllText(p,s);}
     Process PowerShell(string script,string args) {
         return Process.Start(new ProcessStartInfo("powershell.exe","-NoLogo -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File "+Quote(Path.Combine(root,script))+" "+args){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=root});

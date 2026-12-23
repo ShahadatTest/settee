@@ -129,7 +129,14 @@ function Get-PaneFile($Entry,[string]$Suffix) {
     Join-Path $WorkspaceSession ("pane-"+$Entry.Index+"."+$Suffix)
 }
 function Set-PaneStatus($Entry,[string]$Message) {
-    if ($WorkspaceSession) { Set-Content -LiteralPath (Get-PaneFile $Entry 'status') -Value $Message -Encoding UTF8 }
+    if ($WorkspaceSession) {
+        $path=Get-PaneFile $Entry 'status'
+        for($attempt=0;$attempt -lt 5;$attempt++) {
+            try { Set-Content -LiteralPath $path -Value $Message -Encoding UTF8 -ErrorAction Stop;return }
+            catch { Start-Sleep -Milliseconds 50 }
+        }
+        Write-LaunchLog ('Nonfatal: could not update pane status: '+$Message)
+    }
 }
 function Assert-PaneActive($Entry) {
     if ($WorkspaceSession -and ((Test-Path (Join-Path $WorkspaceSession 'stop')) -or (Test-Path (Get-PaneFile $Entry 'cancel')))) { throw 'Source cancelled by workspace.' }
