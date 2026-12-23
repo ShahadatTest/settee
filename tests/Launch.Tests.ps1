@@ -43,3 +43,7 @@ Assert (($events -join '|') -eq 'start Offline Xbox|start PC|place Offline Xbox|
 $result=@(Invoke-SetteeSourceLaunch -Entries $entries -Start {param($e)} -Place {param($e)} -Refresh {param($e) throw 'Closed'} -Report {param($e,$stage,$message)})
 Assert ($result[1].Placed -and -not $result[0].Placed) 'Late video close prevented partial success.'
 Write-Host 'Source startup, placement and refresh failure isolation passed.'
+
+$events.Clear()
+$result=@(Invoke-SetteeSourceLaunch -Entries $entries -Start {param($e) $events.Add('start '+$e.Role)} -Prepare {param($e) if($e.Role -eq 'game'){$events.Add('arm game')}} -Place {param($e) $events.Add('place '+$e.Role);if($e.Role -eq 'video'){throw 'Offline'}} -Refresh {param($e)} -Report {param($e,$stage,$message)})
+Assert (($events -join '|') -eq 'start video|start game|arm game|place video|place game') 'Game mover was not armed before video placement.'

@@ -21,6 +21,10 @@ try {
     Assert ($w.profiles.Count -eq 1) 'Persistence failed.'
     $plan=Get-SetteeLaunchPlan $w 'together'
     Assert ($plan.Entries.Count -eq 2 -and $plan.Entries[0].Role -eq 'game') 'Launch order failed.'
+    $w.profiles[0].panes=@('','pc')
+    $partial=Get-SetteeLaunchPlan $w 'together'
+    Assert ($partial.Entries.Count -eq 1 -and $partial.Entries[0].Index -eq 1) 'Empty pane did not preserve geometry.'
+    $w=Read-SetteeWorkspace
     foreach ($layout in 'single','side','stack','grid') {
         $r=@(Get-SetteePaneRects 3841 2161 @{layout=$layout;ratio=40})
         $expected=@{single=1;side=2;stack=2;grid=4}[$layout]

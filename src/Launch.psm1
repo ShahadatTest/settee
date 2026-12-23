@@ -4,6 +4,7 @@ function Invoke-SetteeSourceLaunch {
         [Parameter(Mandatory)]$Entries,
         [Parameter(Mandatory)][scriptblock]$Start,
         [Parameter(Mandatory)][scriptblock]$Place,
+        [scriptblock]$Prepare={param($entry)},
         [Parameter(Mandatory)][scriptblock]$Refresh,
         [Parameter(Mandatory)][scriptblock]$Report
     )
@@ -15,7 +16,9 @@ function Invoke-SetteeSourceLaunch {
         try {
             & $Start $entry | Out-Null
             $state.Started=$true
+            & $Prepare $entry | Out-Null
         } catch {
+            $state.Started=$false
             $state.Error=$_.Exception.Message
             & $Report $entry 'start' $state.Error | Out-Null
         }

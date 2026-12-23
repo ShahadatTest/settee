@@ -87,10 +87,16 @@ internal static class WindowMover {
         bool full=r.Left>=-16&&r.Left<=8&&r.Top>=-16&&r.Top<=8&&r.Right>=sw-8&&r.Bottom>=sh-8;
         return new Candidate {Handle=h,Pid=pid,Process=name,Title=title,Bounds=r,Foreground=h==foreground,Full=full,Zoomed=IsZoomed(h),Streamer=name.IndexOf("Streamer",StringComparison.OrdinalIgnoreCase)>=0,Generic=generic};
     }
+    static DateTime nextScanReport=DateTime.MinValue;
     static Candidate Pick(bool manual,ref bool seenHome) {
         IntPtr fg=GetForegroundWindow();int sw=GetSystemMetrics(0),sh=GetSystemMetrics(1);
         if(opt.Explicit!=IntPtr.Zero)return Inspect(opt.Explicit,fg,sw,sh);
         var list=new List<Candidate>();EnumWindows(delegate(IntPtr h,IntPtr p){var c=Inspect(h,fg,sw,sh);if(c!=null)list.Add(c);return true;},IntPtr.Zero);
+        if(DateTime.UtcNow>=nextScanReport) {
+            Log("Detection scan: "+list.Count+" visible matching windows");
+            foreach(var c in list)Log("Candidate "+c.Process+" hwnd "+c.Handle+" rect "+c.Bounds+" foreground="+c.Foreground+" full="+c.Full+" zoomed="+c.Zoomed+" streamer="+c.Streamer+" generic="+c.Generic);
+            nextScanReport=DateTime.UtcNow.AddSeconds(10);
+        }
         foreach(var c in list)if(c.Generic&&(!c.Full||c.Zoomed)&&!c.Streamer)seenHome=true;
         Candidate best=null;int score=-1;
         foreach(var c in list) {

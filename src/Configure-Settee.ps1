@@ -8,6 +8,11 @@ if (-not (Test-Path (Join-Path $web 'configure.html'))) { $web=Join-Path (Split-
 $token=[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')
 $listener=New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::Loopback),0
 $utf8=New-Object System.Text.UTF8Encoding($false)
+$configLog=Join-Path $env:LOCALAPPDATA 'Settee\configurator.log'
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $configLog) | Out-Null
+function Write-ConfigLog([string]$Message) {
+    try { Add-Content -LiteralPath $configLog -Value ("{0:s} {1}" -f (Get-Date),$Message) -Encoding UTF8 } catch {}
+}
 function Read-HttpLine($Stream) {
     $bytes=New-Object 'System.Collections.Generic.List[byte]'
     while ($bytes.Count -lt 8192) {
@@ -22,7 +27,7 @@ function Send-Response($Stream,[int]$Status,[string]$Type,[byte[]]$Body) {
     $reason=switch($Status){200{'OK'} 400{'Bad Request'} 403{'Forbidden'} 404{'Not Found'} default{'Error'}}
     $headers="HTTP/1.1 $Status $reason`r`nContent-Type: $Type`r`nContent-Length: $($Body.Length)`r`nConnection: close`r`nCache-Control: no-store`r`nX-Content-Type-Options: nosniff`r`nReferrer-Policy: no-referrer`r`nContent-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'`r`n`r`n"
     $head=[Text.Encoding]::ASCII.GetBytes($headers)
-    $Stream.Write($head,0,$head.Length);$Stream.Write($Body,0,$Body.Length)
+    $Stream.Write($head,0,$head.Length);$Stream.Write($Body,0,$Body.Length);$Stream.Flush()
 }
 function Json-Response($Stream,$Value,[int]$Status=200) {
     Send-Response $Stream $Status 'application/json; charset=utf-8' ($utf8.GetBytes(($Value | ConvertTo-Json -Depth 16 -Compress)))
@@ -36,14 +41,15 @@ try {
     $catalog=@(Get-SetteePlatformCatalog)
     if ($ReadyFile) { Set-Content -LiteralPath $ReadyFile -Value "$origin$prefix" -Encoding ascii }
     if (-not $NoBrowser) { Start-Process "$origin${prefix}configure.html" }
-    Write-Host 'Settee v0.2.2 - Profiles and Sources. No games will start until you select Play.'
+    Write-Host 'Settee v0.2.3 - Profiles and Sources. No games will start until you select Play.'
     Write-Host 'Configuration is open in your browser. Use Close when finished.'
+    Write-ConfigLog 'Local configuration server started.'
     $closed=$false; $idle=(Get-Date).AddMinutes(30)
     while (-not $closed -and (Get-Date) -lt $idle) {
         if (-not $listener.Pending()) { Start-Sleep -Milliseconds 100; continue }
         $client=$listener.AcceptTcpClient()
         try {
-            $client.ReceiveTimeout=4000;$client.SendTimeout=4000
+            $client.ReceiveTimeout=1500;$client.SendTimeout=5000
             $stream=$client.GetStream()
             $line=Read-HttpLine $stream
             if ($line -notmatch '^(GET|POST) (/[^ ]*) HTTP/1\.[01]$') { throw 'Invalid request.' }
@@ -79,14 +85,14 @@ try {
                 while ($offset -lt $length) { $n=$stream.Read($buffer,$offset,$length-$offset); if ($n -le 0) { throw 'Incomplete body.' };$offset+=$n }
                 $data=$utf8.GetString($buffer) | ConvertFrom-Json
                 switch ($route) {
-                    'api/save' { $workspace=ConvertTo-SetteeWorkspace $data;Save-SetteeWorkspace $workspace;Json-Response $stream @{workspace=$workspace} }
+                    'api/save' { $workspace=ConvertTo-SetteeWorkspace $data;Save-SetteeWorkspace $workspace;Json-Response $stream @{workspace=$workspace};Write-ConfigLog 'Workspace saved.' }
                     'api/play' {
                         $workspace=Read-SetteeWorkspace
                         $plan=Get-SetteeLaunchPlan $workspace ([string]$data.id)
                         $id=$plan.Profile.id
                         $script=Join-Path $PSScriptRoot 'Start-Settee.ps1'
                         Start-Process powershell.exe -ArgumentList '-NoLogo','-NoProfile','-STA','-ExecutionPolicy','RemoteSigned','-File',('"' + $script + '"'),'-ProfileId',$id
-                        Json-Response $stream @{ok=$true};$closed=$true
+                        Json-Response $stream @{ok=$true};Write-ConfigLog 'Profile launched; configuration remains open.'
                     }
                     'api/setup' {
                         $workspace=Read-SetteeWorkspace
@@ -96,16 +102,17 @@ try {
                         Start-Process powershell.exe -ArgumentList '-NoLogo','-NoProfile','-STA','-ExecutionPolicy','RemoteSigned','-File',('"' + $script + '"'),'-SetupSource',$source.id
                         Json-Response $stream @{ok=$true}
                     }
+                    'api/ping' { Json-Response $stream @{ok=$true} }
                     'api/close' { Json-Response $stream @{ok=$true};$closed=$true }
                     default { Json-Response $stream @{error='Not found'} 404 }
                 }
             }
             $idle=(Get-Date).AddMinutes(30)
-        } catch { try { Json-Response $stream @{error=$_.Exception.Message} 400 } catch {} }
+        } catch { Write-ConfigLog ('Request error: '+$_.Exception.Message);try { Json-Response $stream @{error=$_.Exception.Message} 400 } catch {} }
         finally { $client.Close() }
     }
 } catch {
     Write-Host $_.Exception.Message -ForegroundColor Red
     [void](Read-Host 'Press Enter to close')
     exit 1
-} finally { $listener.Stop() }
+} finally { $listener.Stop();Write-ConfigLog 'Local configuration server stopped.' }

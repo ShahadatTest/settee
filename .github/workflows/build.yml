@@ -26,10 +26,16 @@ jobs:
           node --check docs/app.js
           node --check docs/workspace-ui.js
           node --test tests/config.test.js tests/workspace.test.js
+      - name: Real browser profile persistence
+        shell: pwsh
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install chromium
+          node --test tests/browser.integration.js
       - name: Package per-user installer and portable ZIP
         shell: powershell
         run: |
-          $version = '0.2.2'
+          $version = '0.2.3'
           if ($env:GITHUB_REF_TYPE -eq 'tag') { $version = $env:GITHUB_REF_NAME.Substring(1) }
           .\scripts\Build.ps1 -Version $version
       - uses: actions/upload-artifact@v4

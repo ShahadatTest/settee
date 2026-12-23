@@ -1,0 +1,40 @@
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),{spawn}=require('node:child_process');
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+test('real browser saves profiles, plays, saves again and persists across reload', {timeout:90000},async()=>{
+ const temp=await fs.mkdtemp(path.join(os.tmpdir(),'settee-browser-'));
+ const src=path.join(temp,'src'),ready=path.join(temp,'ready'),marker=path.join(temp,'played');
+ let server,browser;
+ try {
+  await fs.cp(path.resolve(__dirname,'../src'),src,{recursive:true});
+  await fs.cp(path.resolve(__dirname,'../docs'),path.join(src,'web'),{recursive:true});
+  // Only stub the game launch. The actual local server, browser and persistence are used.
+  await fs.writeFile(path.join(src,'Start-Settee.ps1'),'param([string]$ProfileId)\nSet-Content -LiteralPath "'+marker+'" -Value $ProfileId\n');
+  server=spawn('powershell.exe',['-NoProfile','-ExecutionPolicy','RemoteSigned','-File',path.join(src,'Configure-Settee.ps1'),'-NoBrowser','-ReadyFile',ready],{env:{...process.env,LOCALAPPDATA:temp},stdio:'ignore'});
+  let url;for(let i=0;i<100;i++){try{url=(await fs.readFile(ready,'utf8')).trim();break}catch{await delay(200)}}
+  assert.ok(url,'Server did not start');
+  browser=await chromium.launch({headless:true});
+  const page=await browser.newPage();
+  await page.goto(url+'configure.html');
+  await page.getByRole('button',{name:'Edit',exact:true}).first().click();
+  await page.getByLabel('Profile name').fill('Browser profile');
+  await page.getByRole('button',{name:'Save profile'}).click();
+  await page.getByRole('heading',{name:'Browser profile'}).waitFor();
+  await page.getByRole('button',{name:'Play',exact:true}).click();
+  await page.getByText('Starting Browser profile.',{exact:false}).waitFor();
+  await page.getByRole('button',{name:'Edit',exact:true}).first().click();
+  await page.getByLabel('Profile name').fill('Saved after Play');
+  await page.getByRole('button',{name:'Save profile'}).click();
+  await page.getByRole('heading',{name:'Saved after Play'}).waitFor();
+  await page.reload();
+  await page.getByRole('heading',{name:'Saved after Play'}).waitFor();
+  assert.equal((await fs.readFile(marker,'utf8')).trim(),'together');
+  await page.getByRole('button',{name:'Close',exact:true}).click();
+  await page.getByRole('heading',{name:'Configuration closed'}).waitFor();
+ }finally{
+  if(browser)await browser.close();
+  if(server&&server.exitCode===null){server.kill();await delay(500)}
+  await fs.rm(temp,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+ }
+});

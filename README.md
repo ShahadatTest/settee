@@ -15,13 +15,13 @@ Settee is a local-first Windows launcher that arranges independent gaming source
 5. In **Profiles**, create a named setup, choose a layout, assign sources, and save. Select **Play** to launch. The **Play Settee** Start shortcut opens the default profile.
 6. Start your Xbox stream and/or game in the client. If GeForce NOW does not move automatically after the game loads, focus the game and press **Ctrl+Alt+F10** while the launcher is waiting.
 
-The configurator is a temporary local-only web server (loopback, random session URL, same-origin writes); **Close** stops it, as does launching a profile or 30 minutes of inactivity. It writes directly to local storage — no downloads, imports, or cloud account needed. The console closes after successful or partial window placement. The bundled, independently implemented native WindowMover runs invisibly to maintain the GeForce NOW window size; it exits when the game window disappears (after a short reacquisition period), a newer launch supersedes it, or you press **Ctrl+Alt+F11**. No external GFNWindowMover installation or .NET SDK is required (uses Windows .NET Framework). If one client fails to open or position, Settee continues with the other sources and retains their assigned panes. Greenlight may display its own connection error if an Xbox is offline; Settee cannot independently verify whether the console is online.
+The configurator is a temporary local-only web server (loopback, random session URL, same-origin writes); **Close** stops it, as does 30 minutes of inactivity. Playing a profile leaves the configurator running invisibly so you can edit and save again. It writes directly to local storage — no downloads, imports, or cloud account needed. The console closes after successful or partial window placement. The bundled, independently implemented native WindowMover runs invisibly to maintain the GeForce NOW window size; it exits when the game window disappears (after a short reacquisition period), a newer launch supersedes it, or you press **Ctrl+Alt+F11**. No external GFNWindowMover installation or .NET SDK is required (uses Windows .NET Framework). The GeForce NOW mover starts before waiting for Greenlight. If one client fails to open or position, Settee continues with the other sources and retains their assigned panes. Greenlight may display its own connection error if an Xbox is offline; Settee cannot independently verify whether the console is online.
 
 ## Sources and profiles
 
 Sources store plugin-specific settings; profiles reference those source IDs. Edit a source once and reuse it across layouts. Save single, side-by-side, stacked or four-pane layouts. The two-pane layouts support 25–75% split ratios. Previews assume 4K; actual geometry uses physical pixels on the primary display.
 
-Current preview: one Greenlight and one GeForce NOW instance can be launched simultaneously. Single-source and stacked placement are implemented but need live client testing. Four-pane profiles can be saved and previewed, but cannot be launched with the current two single-instance adapters. Multi-monitor selection and additional concurrent clients are roadmap items.
+Current preview: one Greenlight and one GeForce NOW instance can be launched simultaneously. Single-source and stacked placement are implemented but need live client testing. Leave unused panes empty; each currently supported adapter can occupy one pane, including in a four-pane layout. Multi-monitor selection and additional concurrent clients are roadmap items.
 
 ### Xbox
 
@@ -54,7 +54,7 @@ powershell -NoProfile -File .\tests\Profile.Tests.ps1
 powershell -NoProfile -File .\tests\Workspace.Tests.ps1
 powershell -NoProfile -File .\tests\NativeMover.Tests.ps1
 node --test tests/config.test.js tests/workspace.test.js
-powershell -NoProfile -File .\scripts\Build.ps1 -Version 0.2.2
+powershell -NoProfile -File .\scripts\Build.ps1 -Version 0.2.3
 ```
 
 GitHub Actions compiles and tests PowerShell, runs JS tests and builds an Inno Setup installer, portable ZIP and SHA-256 checksums. Version tags publish preview releases automatically. GitHub Pages is prepared but disabled until the repository is made public. No third-party binaries are redistributed.

@@ -159,7 +159,7 @@ function Set-VideoPane {
 }
 
 
-function Wait-GfnGameAndPosition {
+function Start-GfnWindowMover {
     param($Entry,$gameAdapter)
     $mover=Join-Path $PSScriptRoot 'Settee.WindowMover.exe'
     if (-not (Test-Path -LiteralPath $mover -PathType Leaf)) {
@@ -190,7 +190,11 @@ function Wait-GfnGameAndPosition {
     Write-LaunchLog "Starting bundled native WindowMover for $($Entry.Source.name): $($pane.X),$($pane.Y) $($pane.Width)x$($pane.Height)."
     $worker=Start-Process -FilePath $mover -ArgumentList $arguments -PassThru
     Write-Host 'Start your game. Ctrl+Alt+F10 selects the focused game; Ctrl+Alt+F11 stops the window lock.'
-    $until=(Get-Date).AddSeconds($timeout+10)
+    [pscustomobject]@{Worker=$worker;Status=$status;Until=(Get-Date).AddSeconds($timeout+10)}
+}
+function Wait-GfnGameAndPosition {
+    param($Pending)
+    $worker=$Pending.Worker;$status=$Pending.Status;$until=$Pending.Until
     try {
         do {
             if (Test-Path -LiteralPath $status) {
@@ -214,8 +218,15 @@ function Wait-GfnGameAndPosition {
 function Start-SourceClient($Source,$Adapter,[switch]$SignIn) {
     $cfg[$Source.id]=[string]$Source.settings.executablePath
     $path=Resolve-Application $Source.id $Adapter.ExecutableName @(& $Adapter.CandidatePaths $PSScriptRoot)
-    $Source.settings.executablePath=$path
-    Save-SetteeWorkspace $workspace
+    if ($Source.settings.executablePath -ne $path) {
+        $Source.settings.executablePath=$path
+        $latest=Read-SetteeWorkspace
+        $record=$latest.sources | Where-Object id -EQ $Source.id | Select-Object -First 1
+        if ($record -and $record.adapter -eq $Source.adapter) {
+            $record.settings.executablePath=$path
+            Save-SetteeWorkspace $latest
+        }
+    }
     $running=Get-Process -Name $Adapter.ProcessName -ErrorAction SilentlyContinue
     if (-not $running) {
         $argsList=@()
@@ -237,17 +248,24 @@ try {
     $launchPlan=Get-SetteeLaunchPlan $workspace $ProfileId
     Write-LaunchLog ('Settee | '+$launchPlan.Profile.name)
     if (Get-Process -Name 'GFNWindowMover' -ErrorAction SilentlyContinue) { throw 'Exit the external GFNWindowMover before launching Settee. The bundled native mover replaces it.' }
-    $entries=@($launchPlan.Entries | Sort-Object @{Expression={if($_.Role -eq 'video'){0}else{1}}})
+    $entries=@($launchPlan.Entries | Sort-Object @{Expression={if($_.Role -eq 'game'){0}else{1}}})
+    $pendingMovers=@{}
     $states=@(Invoke-SetteeSourceLaunch -Entries $entries -Start {
         param($entry)
         $adapter=Get-SetteePlatform -Id $entry.Source.adapter
         Write-LaunchLog "Starting $($entry.Source.name)."
         Start-SourceClient $entry.Source $adapter
+    } -Prepare {
+        param($entry)
+        if ($entry.Role -eq 'game') {
+            $adapter=Get-SetteePlatform -Id $entry.Source.adapter
+            $pendingMovers[$entry.Source.id]=Start-GfnWindowMover $entry $adapter
+        }
     } -Place {
         param($entry)
         $adapter=Get-SetteePlatform -Id $entry.Source.adapter
         if ($entry.Role -eq 'game') {
-            Wait-GfnGameAndPosition $entry $adapter
+            Wait-GfnGameAndPosition $pendingMovers[$entry.Source.id]
         } else {
             Write-LaunchLog "Waiting up to 15 seconds for $($entry.Source.name)'s client window (not console readiness)."
             $until=(Get-Date).AddSeconds(15)

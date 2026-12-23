@@ -108,7 +108,7 @@ function Get-SetteeLaunchPlan($Workspace,[string]$ProfileId) {
     $catalog=@(Get-SetteePlatformCatalog); $seen=@{}; $plan=@()
     for ($i=0;$i -lt $p.panes.Count;$i++) {
         $id=$p.panes[$i]
-        if (-not $id) { throw "Assign a source to pane $($i+1)." }
+        if (-not $id) { continue }
         $s=$Workspace.sources | Where-Object id -EQ $id | Select-Object -First 1
         $m=$catalog | Where-Object id -EQ $s.adapter | Select-Object -First 1
         if (-not $seen.ContainsKey($s.adapter)) { $seen[$s.adapter]=0 }
@@ -116,6 +116,7 @@ function Get-SetteeLaunchPlan($Workspace,[string]$ProfileId) {
         if ($seen[$s.adapter] -gt $m.maxInstances) { throw "$($m.name) supports only $($m.maxInstances) simultaneous pane(s) in this version." }
         $plan+= [pscustomobject]@{Index=$i;Source=$s;Role=$m.role}
     }
+    if (-not $plan.Count) { throw "Assign at least one source." }
     [pscustomobject]@{Profile=$p;Entries=@($plan)}
 }
 Export-ModuleMember -Function Read-SetteeWorkspace,Save-SetteeWorkspace,ConvertTo-SetteeWorkspace,Get-SetteePaneRects,Get-SetteeLaunchPlan
