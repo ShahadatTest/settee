@@ -1,3 +1,7 @@
 @echo off
-powershell.exe -NoLogo -NoProfile -STA -ExecutionPolicy RemoteSigned -File "%~dp0Start-Settee.ps1" %*
-if errorlevel 1 pause
+rem Older desktop shortcuts point at this entry point. Opening the app now shows profiles.
+if "%~1"=="" (
+    call "%~dp0Configure-Settee.cmd"
+) else (
+    call "%~dp0Play-Settee.cmd" %*
+)

@@ -1,10 +1,12 @@
 # Windows PowerShell 5.1+; run as the same normal Windows user as both apps.
 param([switch]$Configure,[string]$ProfileId,[string]$SetupSource)
 $ErrorActionPreference = 'Stop'
+if ($Configure) { & (Join-Path $PSScriptRoot 'Configure-Settee.ps1'); exit $LASTEXITCODE }
 $ProgressPreference = 'SilentlyContinue'
 Add-Type -AssemblyName System.Windows.Forms
 Import-Module (Join-Path $PSScriptRoot 'Platforms.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Workspace.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Launch.psm1') -Force
 $workspace = Read-SetteeWorkspace
 if (-not $ProfileId) { $ProfileId=$workspace.defaultProfileId }
 $cfg = @{}
@@ -158,6 +160,7 @@ function Set-VideoPane {
 
 
 function Get-GameForeground {
+    param($gameAdapter)
     $h = [Settee.Native]::GetForegroundWindow()
     if ($h -eq [IntPtr]::Zero) { return }
     [uint32]$ownerId = 0
@@ -214,7 +217,7 @@ function Set-GamePane {
 }
 
 function Wait-GfnGameAndPosition {
-    param($Entry)
+    param($Entry,$gameAdapter)
     $previousDpi = [Settee.Native]::SetThreadDpiAwarenessContext([IntPtr](-4))
     if ($previousDpi -eq [IntPtr]::Zero) { throw "Could not establish physical-pixel DPI coordinates." }
     try {
@@ -231,7 +234,7 @@ function Wait-GfnGameAndPosition {
         $stable = 0
         $seenWindowedHome = $false
         while ((Get-Date) -lt $until) {
-            $window = Get-GameForeground
+            $window = Get-GameForeground $gameAdapter
             if ($window) {
                 $r = $window.Rect
                 $full = ($r.Left -le 8 -and $r.Left -ge -16 -and
@@ -298,34 +301,47 @@ try {
     $launchPlan=Get-SetteeLaunchPlan $workspace $ProfileId
     Write-LaunchLog ('Settee | '+$launchPlan.Profile.name)
     if (Get-Process -Name 'GFNWindowMover' -ErrorAction SilentlyContinue) { throw 'Exit Window Mover before launching Settee.' }
-    $videos=@(); $games=@()
-    foreach ($entry in $launchPlan.Entries) {
-        if ($entry.Role -eq 'video') { $videos+= $entry } else { $games+= $entry }
-    }
-    foreach ($entry in $videos) {
+    $entries=@($launchPlan.Entries | Sort-Object @{Expression={if($_.Role -eq 'video'){0}else{1}}})
+    $states=@(Invoke-SetteeSourceLaunch -Entries $entries -Start {
+        param($entry)
         $adapter=Get-SetteePlatform -Id $entry.Source.adapter
+        Write-LaunchLog "Starting $($entry.Source.name)."
         Start-SourceClient $entry.Source $adapter
-        Write-Host "Waiting for $($entry.Source.name)..."
-        $until=(Get-Date).AddSeconds(45)
-        do {
-            $window=Get-RunningWindow $adapter.ProcessName
-            if (-not $window) { Start-Sleep -Milliseconds 500 }
-        } until ($window -or (Get-Date) -ge $until)
-        if (-not $window) { throw "No visible window for $($entry.Source.name)." }
-        Set-VideoPane $window.MainWindowHandle $entry.Index $entry.Source $adapter
-        Write-Host 'If needed, select your device and start the stream in the client.'
-    }
-    foreach ($entry in $games) {
-        $gameAdapter=Get-SetteePlatform -Id $entry.Source.adapter
-        Start-SourceClient $entry.Source $gameAdapter
-        Wait-GfnGameAndPosition $entry
-    }
-    foreach ($entry in $videos) {
+    } -Place {
+        param($entry)
+        $adapter=Get-SetteePlatform -Id $entry.Source.adapter
+        if ($entry.Role -eq 'game') {
+            Wait-GfnGameAndPosition $entry $adapter
+        } else {
+            Write-LaunchLog "Waiting up to 15 seconds for $($entry.Source.name)'s client window (not console readiness)."
+            $until=(Get-Date).AddSeconds(15)
+            do {
+                $window=Get-RunningWindow $adapter.ProcessName
+                if (-not $window) { Start-Sleep -Milliseconds 250 }
+            } until ($window -or (Get-Date) -ge $until)
+            if (-not $window) { throw "No visible client window; the device may be unavailable." }
+            Set-VideoPane $window.MainWindowHandle $entry.Index $entry.Source $adapter
+            Write-Host 'If the console is offline, the client may show a connection error. Other panes will still start.'
+        }
+    } -Refresh {
+        param($entry)
         $adapter=Get-SetteePlatform -Id $entry.Source.adapter
         $window=Get-RunningWindow $adapter.ProcessName
-        if ($window) { Set-VideoPane $window.MainWindowHandle $entry.Index $entry.Source $adapter }
+        if (-not $window) { throw 'Client window closed; leaving its pane unassigned.' }
+        Set-VideoPane $window.MainWindowHandle $entry.Index $entry.Source $adapter
+    } -Report {
+        param($entry,$stage,$message)
+        Write-LaunchLog "Source '$($entry.Source.name)' $stage failed: $message. Continuing with other sources."
+    })
+    $placed=@($states | Where-Object Placed).Count
+    $failed=@($states | Where-Object {-not $_.Placed}).Count
+    if ($failed -eq 0) {
+        Write-LaunchLog 'Ready. Closing launcher; game windows remain open.'
+    } elseif ($placed -gt 0) {
+        Write-LaunchLog "$placed pane(s) positioned; $failed source(s) unavailable. Available clients remain open."
+    } else {
+        throw 'No source windows were positioned. Check the diagnostic log and client availability.'
     }
-    Write-LaunchLog 'Ready. Closing launcher; game windows remain open.'
     exit 0
 } catch {
     Write-LaunchLog $_.Exception.Message

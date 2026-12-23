@@ -10,12 +10,12 @@ Settee is a local-first Windows launcher that arranges independent gaming source
 
 1. Install [Greenlight](https://github.com/unknownskl/greenlight) and/or [GeForce NOW](https://www.nvidia.com/geforce-now/download/) separately. 
 2. Install [Settee](https://github.com/mtaylor/settee/releases) or extract the portable ZIP.
-3. Open **Configure Settee** from Start (portable: run `Configure-Settee.cmd`). Your default Xbox + PC setup is already created; existing v0.1 users' configuration is migrated automatically.
+3. Open **Settee** or **Configure Settee** from Start (portable: run `Settee.cmd`). The main desktop shortcut opens the configuration menu. Your default Xbox + PC setup is already created; existing v0.1 users' configuration is migrated automatically.
 4. In **Sources**, add or edit a device. Choose a plugin, give the source a name, configure its settings, and open the client to sign in if necessary.
 5. In **Profiles**, create a named setup, choose a layout, assign sources, and save. Select **Play** to launch. The **Play Settee** Start shortcut opens the default profile.
 6. Start your Xbox stream and/or game in the client. If GeForce NOW does not move automatically after the game loads, focus the game and press **Ctrl+Alt+F10** while the launcher is waiting.
 
-The configurator is a temporary local-only web server (loopback, random session URL, same-origin writes); **Close** stops it, as does launching a profile or 30 minutes of inactivity. It writes directly to local storage — no downloads, imports, or cloud account needed. The console closes after successful window placement.
+The configurator is a temporary local-only web server (loopback, random session URL, same-origin writes); **Close** stops it, as does launching a profile or 30 minutes of inactivity. It writes directly to local storage — no downloads, imports, or cloud account needed. The console closes after successful or partial window placement. If one client fails to open or position, Settee continues with the other sources and retains their assigned panes. Greenlight may display its own connection error if an Xbox is offline; Settee cannot independently verify whether the console is online.
 
 ## Sources and profiles
 
@@ -52,7 +52,7 @@ On Windows:
 powershell -NoProfile -File .\tests\Profile.Tests.ps1
 powershell -NoProfile -File .\tests\Workspace.Tests.ps1
 node --test tests/config.test.js tests/workspace.test.js
-powershell -NoProfile -File .\scripts\Build.ps1 -Version 0.2.0
+powershell -NoProfile -File .\scripts\Build.ps1 -Version 0.2.1
 ```
 
 GitHub Actions compiles and tests PowerShell, runs JS tests and builds an Inno Setup installer, portable ZIP and SHA-256 checksums. Version tags publish preview releases automatically. GitHub Pages is prepared but disabled until the repository is made public. No third-party binaries are redistributed.
