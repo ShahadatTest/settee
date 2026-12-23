@@ -1,4 +1,4 @@
-name: Publish CouchSplit website
+name: Publish Settee website
 on:
   workflow_dispatch:
   push:
@@ -9,7 +9,7 @@ permissions:
   pages: write
   id-token: write
 concurrency:
-  group: couchsplit-pages
+  group: settee-pages
   cancel-in-progress: false
 jobs:
   deploy:

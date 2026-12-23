@@ -1,11 +1,12 @@
 /* Shared profile validation and geometry, independent of the DOM. */
-(function(root,factory){if(typeof module==='object'&&module.exports){module.exports=factory()}else{root.CouchSplitConfig=factory()}})(typeof self!=='undefined'?self:this,function(){
+(function(root,factory){if(typeof module==='object'&&module.exports){module.exports=factory()}else{root.SetteeConfig=factory()}})(typeof self!=='undefined'?self:this,function(){
 'use strict';
-const defaults=Object.freeze({schemaVersion:1,xboxConsoleId:'',leftPercent:50,xboxSide:'left',borderlessXbox:true,autoDetectGame:true,timeoutMinutes:20});
+const defaults=Object.freeze({schemaVersion:1,videoPlatform:'greenlight',gamePlatform:'geforcenow',xboxConsoleId:'',leftPercent:50,xboxSide:'left',borderlessXbox:true,autoDetectGame:true,timeoutMinutes:20});
 function validate(input){
  if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('Choose a JSON profile object.');
  const p={};for(const k of Object.keys(defaults))p[k]=Object.prototype.hasOwnProperty.call(input,k)?input[k]:defaults[k];
  if(p.schemaVersion!==1)throw new Error('Unsupported profile version.');
+ if(p.videoPlatform!=='greenlight'||p.gamePlatform!=='geforcenow')throw new Error('Unsupported platform combination in this version.');
  if(typeof p.xboxConsoleId!=='string'||! /^(?:[a-fA-F0-9]{16})?$/.test(p.xboxConsoleId))throw new Error('Xbox console ID must be blank or 16 hexadecimal characters.');
  if(!Number.isInteger(p.leftPercent)||p.leftPercent<25||p.leftPercent>75)throw new Error('Left width must be 25–75 percent.');
  if(!['left','right'].includes(p.xboxSide))throw new Error('Select the Xbox side.');

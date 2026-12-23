@@ -9,7 +9,7 @@ $web = Join-Path $stage 'web'
 New-Item -ItemType Directory -Force -Path $web | Out-Null
 Copy-Item -Path (Join-Path $root 'docs\*') -Destination $web -Recurse -Force
 Copy-Item -Path (Join-Path $root 'LICENSE'),(Join-Path $root 'README.md') -Destination $stage -Force
-$archive = Join-Path $dist "CouchSplit-$Version-Portable.zip"
+$archive = Join-Path $dist "Settee-$Version-Portable.zip"
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $archive -Force
 $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
 if (-not (Test-Path -LiteralPath $compiler)) {
@@ -17,9 +17,9 @@ if (-not (Test-Path -LiteralPath $compiler)) {
     if (-not $cmd) { throw 'Install Inno Setup 6 from https://jrsoftware.org/isinfo.php first.' }
     $compiler = $cmd.Source
 }
-& $compiler "/DAppVersion=$Version" (Join-Path $root 'installer\CouchSplit.iss')
+& $compiler "/DAppVersion=$Version" (Join-Path $root 'installer\Settee.iss')
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed ($LASTEXITCODE)." }
-$setup = Join-Path $dist "CouchSplit-$Version-Setup.exe"
+$setup = Join-Path $dist "Settee-$Version-Setup.exe"
 if (-not (Test-Path -LiteralPath $setup)) { throw 'Installer output missing.' }
 @($archive,$setup) | ForEach-Object {
     $hash = Get-FileHash -Algorithm SHA256 -LiteralPath $_

@@ -1,6 +1,6 @@
 'use strict';
-const C=window.CouchSplitConfig, $=id=>document.getElementById(id);
-function current(){return {schemaVersion:1,xboxConsoleId:$('console-id').value.trim(),leftPercent:Number($('ratio').value),xboxSide:$('side').value,borderlessXbox:$('borderless').checked,autoDetectGame:$('detect').checked,timeoutMinutes:Number($('timeout').value)}}
+const C=window.SetteeConfig, $=id=>document.getElementById(id);
+function current(){return {schemaVersion:1,videoPlatform:'greenlight',gamePlatform:'geforcenow',xboxConsoleId:$('console-id').value.trim(),leftPercent:Number($('ratio').value),xboxSide:$('side').value,borderlessXbox:$('borderless').checked,autoDetectGame:$('detect').checked,timeoutMinutes:Number($('timeout').value)}}
 function apply(p){$('console-id').value=p.xboxConsoleId;$('ratio').value=p.leftPercent;$('side').value=p.xboxSide;$('borderless').checked=p.borderlessXbox;$('detect').checked=p.autoDetectGame;$('timeout').value=p.timeoutMinutes;preview()}
 function message(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error)}
 function preview(){
@@ -15,7 +15,7 @@ function preview(){
  }
 }
 $('config-form').addEventListener('input',preview);$('resolution').addEventListener('change',preview);
-$('config-form').addEventListener('submit',e=>{e.preventDefault();try{const p=C.validate(current()),blob=new Blob([JSON.stringify(p,null,2)+'\n'],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='couchsplit.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);message('Profile downloaded. Import it with Configure CouchSplit on Windows.');}catch(error){message(error.message,true)}});
+$('config-form').addEventListener('submit',e=>{e.preventDefault();try{const p=C.validate(current()),blob=new Blob([JSON.stringify(p,null,2)+'\n'],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='settee.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);message('Profile downloaded. Import it with Configure Settee on Windows.');}catch(error){message(error.message,true)}});
 $('reset').addEventListener('click',()=>{apply(C.defaults);message('Defaults restored.')});
 $('import').addEventListener('change',async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>65536)throw new Error('Profile is too large.');apply(C.validate(JSON.parse((await file.text()).replace(/^\uFEFF/,''))));message('Profile loaded. Download to save your changes.')}catch(error){message(error.message,true)}finally{e.target.value=''}});
 apply(C.defaults);

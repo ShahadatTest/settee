@@ -1,7 +1,9 @@
 Set-StrictMode -Version Latest
-function Get-CouchSplitDefaults {
+function Get-SetteeDefaults {
     [ordered]@{
         schemaVersion = 1
+        videoPlatform = 'greenlight'
+        gamePlatform = 'geforcenow'
         xboxConsoleId = ''
         leftPercent = 50
         xboxSide = 'left'
@@ -10,7 +12,7 @@ function Get-CouchSplitDefaults {
         timeoutMinutes = 20
     }
 }
-function ConvertTo-CouchSplitProfile {
+function ConvertTo-SetteeProfile {
     param([Parameter(Mandatory)]$InputObject)
     if ($InputObject -isnot [System.Collections.IDictionary]) {
         if ($InputObject -isnot [pscustomobject]) { throw 'Profile must be a JSON object.' }
@@ -18,11 +20,12 @@ function ConvertTo-CouchSplitProfile {
         foreach ($prop in $InputObject.PSObject.Properties) { $map[$prop.Name] = $prop.Value }
         $InputObject = $map
     }
-    $profile = Get-CouchSplitDefaults
+    $profile = Get-SetteeDefaults
     foreach ($key in @($profile.Keys)) {
         if ($InputObject.Contains($key)) { $profile[$key] = $InputObject[$key] }
     }
     if ($profile.schemaVersion -ne 1 -or $profile.schemaVersion -is [string]) { throw 'Unsupported profile version.' }
+    if ($profile.videoPlatform -ne 'greenlight' -or $profile.gamePlatform -ne 'geforcenow') { throw 'Unsupported platform combination in this version.' }
     if ($profile.xboxConsoleId -isnot [string] -or $profile.xboxConsoleId -notmatch '^(|[A-Fa-f0-9]{16})$') { throw 'Xbox console ID must be blank or 16 hexadecimal characters.' }
     foreach ($field in @('leftPercent','timeoutMinutes')) {
         $value = $profile[$field]
@@ -34,7 +37,7 @@ function ConvertTo-CouchSplitProfile {
     if ($profile.borderlessXbox -isnot [bool] -or $profile.autoDetectGame -isnot [bool]) { throw 'Options must be booleans.' }
     $profile
 }
-function Get-CouchSplitLayout {
+function Get-SetteeLayout {
     param([int]$Width,[int]$Height,[Parameter(Mandatory)]$Profile)
     if ($Width -le 0 -or $Height -le 0) { throw 'Display dimensions must be positive.' }
     $leftWidth = [int][Math]::Floor($Width * $Profile.leftPercent / 100)
@@ -43,15 +46,15 @@ function Get-CouchSplitLayout {
     if ($Profile.xboxSide -eq 'left') { [pscustomobject]@{ Xbox=$left; Gfn=$right } }
     else { [pscustomobject]@{ Xbox=$right; Gfn=$left } }
 }
-function Get-CouchSplitDataPath {
-    Join-Path $env:LOCALAPPDATA 'CouchSplit'
+function Get-SetteeDataPath {
+    Join-Path $env:LOCALAPPDATA 'Settee'
 }
-function Read-CouchSplitProfile {
-    $path = Join-Path (Get-CouchSplitDataPath) 'profile.json'
+function Read-SetteeProfile {
+    $path = Join-Path (Get-SetteeDataPath) 'profile.json'
     if (Test-Path -LiteralPath $path) {
-        return ConvertTo-CouchSplitProfile (Get-Content -LiteralPath $path -Raw | ConvertFrom-Json)
+        return ConvertTo-SetteeProfile (Get-Content -LiteralPath $path -Raw | ConvertFrom-Json)
     }
-    $profile = Get-CouchSplitDefaults
+    $profile = Get-SetteeDefaults
     # Migrate the original prototype, without ever writing back to its configuration.
     $legacy = Join-Path $env:LOCALAPPDATA 'Xbox-GFN-SplitScreen\launcher.json'
     if (Test-Path -LiteralPath $legacy) {
@@ -60,10 +63,10 @@ function Read-CouchSplitProfile {
     }
     return $profile
 }
-function Save-CouchSplitProfile {
+function Save-SetteeProfile {
     param([Parameter(Mandatory)]$Profile)
-    $validated = ConvertTo-CouchSplitProfile $Profile
-    $dir = Get-CouchSplitDataPath
+    $validated = ConvertTo-SetteeProfile $Profile
+    $dir = Get-SetteeDataPath
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
     $path = Join-Path $dir 'profile.json'
     $temp = Join-Path $dir ('profile-' + [guid]::NewGuid().ToString('N') + '.tmp')
@@ -72,4 +75,4 @@ function Save-CouchSplitProfile {
         Move-Item -Path $temp -Destination $path -Force
     } finally { if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp } }
 }
-Export-ModuleMember -Function Get-CouchSplitDefaults,ConvertTo-CouchSplitProfile,Get-CouchSplitLayout,Get-CouchSplitDataPath,Read-CouchSplitProfile,Save-CouchSplitProfile
+Export-ModuleMember -Function Get-SetteeDefaults,ConvertTo-SetteeProfile,Get-SetteeLayout,Get-SetteeDataPath,Read-SetteeProfile,Save-SetteeProfile

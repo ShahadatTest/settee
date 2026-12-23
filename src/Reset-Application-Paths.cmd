@@ -1,2 +1,2 @@
 @echo off
-call "%~dp0Start-CouchSplit.cmd" -Configure
+call "%~dp0Start-Settee.cmd" -Configure

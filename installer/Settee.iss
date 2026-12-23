@@ -1,4 +1,4 @@
-#define MyAppName "CouchSplit"
+#define MyAppName "Settee"
 #ifndef AppVersion
   #define AppVersion "0.1.0"
 #endif
@@ -7,21 +7,21 @@
 AppId={{861C0A2E-D2AA-4C04-8C01-CCE086948CC7}
 AppName={#MyAppName}
 AppVersion={#AppVersion}
-AppPublisher=CouchSplit contributors
-AppPublisherURL=https://github.com/mtaylor/couchsplit
-AppSupportURL=https://github.com/mtaylor/couchsplit/issues
-AppUpdatesURL=https://github.com/mtaylor/couchsplit/releases
-DefaultDirName={localappdata}\Programs\CouchSplit
-DefaultGroupName=CouchSplit
+AppPublisher=Settee contributors
+AppPublisherURL=https://github.com/mtaylor/settee
+AppSupportURL=https://github.com/mtaylor/settee/issues
+AppUpdatesURL=https://github.com/mtaylor/settee/releases
+DefaultDirName={localappdata}\Programs\Settee
+DefaultGroupName=Settee
 PrivilegesRequired=lowest
 DisableProgramGroupPage=yes
 OutputDir=..\dist
-OutputBaseFilename=CouchSplit-{#AppVersion}-Setup
+OutputBaseFilename=Settee-{#AppVersion}-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 MinVersion=10.0
-UninstallDisplayName=CouchSplit
+UninstallDisplayName=Settee
 SetupLogging=yes
 
 [Files]
@@ -34,7 +34,7 @@ Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
 
 [Icons]
-Name: "{group}\Play CouchSplit"; Filename: "{app}\Start-CouchSplit.cmd"; WorkingDir: "{app}"
-Name: "{group}\Configure CouchSplit"; Filename: "{app}\Configure-CouchSplit.cmd"; WorkingDir: "{app}"
+Name: "{group}\Play Settee"; Filename: "{app}\Start-Settee.cmd"; WorkingDir: "{app}"
+Name: "{group}\Configure Settee"; Filename: "{app}\Configure-Settee.cmd"; WorkingDir: "{app}"
 Name: "{group}\Change application paths"; Filename: "{app}\Reset-Application-Paths.cmd"; WorkingDir: "{app}"
-Name: "{autodesktop}\CouchSplit"; Filename: "{app}\Start-CouchSplit.cmd"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autodesktop}\Settee"; Filename: "{app}\Start-Settee.cmd"; WorkingDir: "{app}"; Tasks: desktopicon

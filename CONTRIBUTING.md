@@ -1,4 +1,4 @@
-# Contributing to CouchSplit
+# Contributing to Settee
 
 The first goal is a reliable two-window setup for Greenlight and GeForce NOW on Windows. Do not expand scope at the cost of the simple default flow.
 
@@ -18,7 +18,7 @@ Report Windows version, GPU, display resolution, Windows scaling, duplicate vs e
 ## Roadmap
 
 - Dedicated display selector for extended monitors and unusual DPI combinations.
-- Client adapters for additional remote-play and local gaming apps.
+- Additional remote-play and local gaming adapters using the [plugin contract](PLUGINS.md).
 - Configurable keyboard/gamepad isolation where the underlying client supports it.
 - Optional persistent layout restoration; tray mode only if needed.
 - Authenticode signing and richer compatibility test matrix.

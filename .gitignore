@@ -5,5 +5,5 @@ build/
 profile.json
 applications.json
 launcher.json
-couchsplit.json
+settee.json
 .DS_Store

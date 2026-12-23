@@ -5,8 +5,11 @@ $ProgressPreference = 'SilentlyContinue'
 Add-Type -AssemblyName System.Windows.Forms
 
 Import-Module (Join-Path $PSScriptRoot 'Profile.psm1') -Force
-$profile = Read-CouchSplitProfile
-$configDir = Get-CouchSplitDataPath
+$profile = Read-SetteeProfile
+Import-Module (Join-Path $PSScriptRoot 'Platforms.psm1') -Force
+$videoAdapter = Get-SetteePlatform -Id $profile.videoPlatform -Role video
+$gameAdapter = Get-SetteePlatform -Id $profile.gamePlatform -Role game
+$configDir = Get-SetteeDataPath
 $configPath = Join-Path $configDir 'applications.json'
 New-Item -ItemType Directory -Path $configDir -Force | Out-Null
 $cfg = [ordered]@{ Greenlight = ''; GeForceNow = '' }
@@ -19,12 +22,12 @@ if (Test-Path -LiteralPath $sourcePath) {
     }
 }
 
-if (-not ('CouchSplit.Native' -as [type])) {
+if (-not ('Settee.Native' -as [type])) {
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
-namespace CouchSplit {
+namespace Settee {
  public static class Native {
   [DllImport("user32.dll", SetLastError=true)]
   public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
@@ -126,73 +129,73 @@ function Resolve-Application {
     }
     return $selected
 }
-function Set-GreenlightPane {
+function Set-VideoPane {
     param([IntPtr]$Handle)
-    $previousDpi = [CouchSplit.Native]::SetThreadDpiAwarenessContext([IntPtr](-4))
+    $previousDpi = [Settee.Native]::SetThreadDpiAwarenessContext([IntPtr](-4))
     if ($previousDpi -eq [IntPtr]::Zero) {
         throw "Could not establish physical-pixel DPI coordinates."
     }
     try {
         # Primary screen, suitable for the duplicated 4K TV/monitor setup.
-        $width = [CouchSplit.Native]::GetSystemMetrics(0)
-        $height = [CouchSplit.Native]::GetSystemMetrics(1)
-        $pane = (Get-CouchSplitLayout -Width $width -Height $height -Profile $profile).Xbox
+        $width = [Settee.Native]::GetSystemMetrics(0)
+        $height = [Settee.Native]::GetSystemMetrics(1)
+        $pane = (Get-SetteeLayout -Width $width -Height $height -Profile $profile).Xbox
         if ($width -lt 800 -or $height -lt 600) { throw "Unexpected display dimensions." }
-        if ([CouchSplit.Native]::IsZoomed($Handle) -or [CouchSplit.Native]::IsIconic($Handle)) {
-            [void][CouchSplit.Native]::ShowWindowAsync($Handle, 9)
+        if ([Settee.Native]::IsZoomed($Handle) -or [Settee.Native]::IsIconic($Handle)) {
+            [void][Settee.Native]::ShowWindowAsync($Handle, 9)
             Start-Sleep -Milliseconds 250
         }
-        $old = [CouchSplit.Native]::GetWindowLong($Handle, -16)
+        $old = [Settee.Native]::GetWindowLong($Handle, -16)
         if ($old -eq 0) { throw "Could not read Greenlight window style." }
-        $new = if ($profile.borderlessXbox) { $old -band (-bnot 0x00CF0000) } else { $old }
-        if ($new -ne $old) { [void][CouchSplit.Native]::SetWindowLong($Handle, -16, $new) }
+        $new = if ($profile.borderlessXbox -and $videoAdapter.StripNativeBorder) { $old -band (-bnot 0x00CF0000) } else { $old }
+        if ($new -ne $old) { [void][Settee.Native]::SetWindowLong($Handle, -16, $new) }
         # FRAMECHANGED | NOACTIVATE | NOZORDER, move and resize only Greenlight.
-        $ok = [CouchSplit.Native]::SetWindowPos($Handle, [IntPtr]::Zero, $pane.X, $pane.Y, $pane.Width, $pane.Height, 0x34)
+        $ok = [Settee.Native]::SetWindowPos($Handle, [IntPtr]::Zero, $pane.X, $pane.Y, $pane.Width, $pane.Height, 0x34)
         if (-not $ok) { throw "Windows rejected Greenlight's position change." }
-        $after = [CouchSplit.Native]::GetWindowLong($Handle, -16)
-        if ($profile.borderlessXbox -and ($after -band 0x00C40000) -ne 0) {
+        $after = [Settee.Native]::GetWindowLong($Handle, -16)
+        if ($profile.borderlessXbox -and $videoAdapter.StripNativeBorder -and ($after -band 0x00C40000) -ne 0) {
             Write-Warning "Greenlight may have restored some window borders."
         }
         Write-Host "Greenlight positioned: $($pane.X),$($pane.Y) $($pane.Width)x$($pane.Height) physical pixels."
     }
-    finally { [void][CouchSplit.Native]::SetThreadDpiAwarenessContext($previousDpi) }
+    finally { [void][Settee.Native]::SetThreadDpiAwarenessContext($previousDpi) }
 }
 
 
-function Get-GfnForeground {
-    $h = [CouchSplit.Native]::GetForegroundWindow()
+function Get-GameForeground {
+    $h = [Settee.Native]::GetForegroundWindow()
     if ($h -eq [IntPtr]::Zero) { return }
     [uint32]$ownerId = 0
-    [void][CouchSplit.Native]::GetWindowThreadProcessId($h, [ref]$ownerId)
+    [void][Settee.Native]::GetWindowThreadProcessId($h, [ref]$ownerId)
     $owner = Get-Process -Id $ownerId -ErrorAction SilentlyContinue
-    if (-not $owner -or $owner.ProcessName -notmatch '^GeForceNOW') { return }
+    if (-not $owner -or -not (& $gameAdapter.MatchesProcess $owner.ProcessName)) { return }
     $titleText = New-Object System.Text.StringBuilder 512
-    [void][CouchSplit.Native]::GetWindowText($h, $titleText, $titleText.Capacity)
-    $rect = New-Object 'CouchSplit.Native+RECT'
-    if (-not [CouchSplit.Native]::GetWindowRect($h, [ref]$rect)) { return }
+    [void][Settee.Native]::GetWindowText($h, $titleText, $titleText.Capacity)
+    $rect = New-Object 'Settee.Native+RECT'
+    if (-not [Settee.Native]::GetWindowRect($h, [ref]$rect)) { return }
     [pscustomobject]@{ Handle = $h; Title = $titleText.ToString(); Rect = $rect; Name = $owner.ProcessName }
 }
 
-function Set-GfnPane {
+function Set-GamePane {
     param([IntPtr]$Handle, [int]$ScreenWidth, [int]$ScreenHeight)
-    $pane = (Get-CouchSplitLayout -Width $ScreenWidth -Height $ScreenHeight -Profile $profile).Gfn
+    $pane = (Get-SetteeLayout -Width $ScreenWidth -Height $ScreenHeight -Profile $profile).Gfn
     $x = $pane.X
     $w = $pane.Width
     $right = $x + $w
     # Unlike Greenlight, GFN already uses a borderless game window.
     # Do not alter its style or topmost flag.
-    if ([CouchSplit.Native]::IsZoomed($Handle)) {
-        [void][CouchSplit.Native]::ShowWindowAsync($Handle, 9)
+    if ([Settee.Native]::IsZoomed($Handle)) {
+        [void][Settee.Native]::ShowWindowAsync($Handle, 9)
         Start-Sleep -Milliseconds 250
     }
     $settled = 0
     $until = (Get-Date).AddSeconds(15)
     while ((Get-Date) -lt $until) {
-        if (-not [CouchSplit.Native]::IsWindow($Handle)) {
+        if (-not [Settee.Native]::IsWindow($Handle)) {
             throw "GeForce NOW recreated its window. Run the launcher again with your game open."
         }
-        $r = New-Object 'CouchSplit.Native+RECT'
-        $valid = [CouchSplit.Native]::GetWindowRect($Handle, [ref]$r)
+        $r = New-Object 'Settee.Native+RECT'
+        $valid = [Settee.Native]::GetWindowRect($Handle, [ref]$r)
         if ($valid -and [Math]::Abs($r.Left - $x) -le 3 -and
             [Math]::Abs($r.Top) -le 3 -and
             [Math]::Abs($r.Right - $right) -le 3 -and
@@ -205,7 +208,7 @@ function Set-GfnPane {
         } else {
             $settled = 0
             # SWP_NOZORDER | SWP_NOACTIVATE: position only; no focus stealing.
-            $ok = [CouchSplit.Native]::SetWindowPos($Handle, [IntPtr]::Zero, $x, 0, $w, $ScreenHeight, 0x14)
+            $ok = [Settee.Native]::SetWindowPos($Handle, [IntPtr]::Zero, $x, 0, $w, $ScreenHeight, 0x14)
             if (-not $ok) { throw "Windows rejected GeForce NOW's window position." }
         }
         Start-Sleep -Milliseconds 100
@@ -214,11 +217,11 @@ function Set-GfnPane {
 }
 
 function Wait-GfnGameAndPosition {
-    $previousDpi = [CouchSplit.Native]::SetThreadDpiAwarenessContext([IntPtr](-4))
+    $previousDpi = [Settee.Native]::SetThreadDpiAwarenessContext([IntPtr](-4))
     if ($previousDpi -eq [IntPtr]::Zero) { throw "Could not establish physical-pixel DPI coordinates." }
     try {
-        $width = [CouchSplit.Native]::GetSystemMetrics(0)
-        $height = [CouchSplit.Native]::GetSystemMetrics(1)
+        $width = [Settee.Native]::GetSystemMetrics(0)
+        $height = [Settee.Native]::GetSystemMetrics(1)
         Write-Host ''
         Write-Host 'Start your game in GeForce NOW. Waiting for its game window...'
         Write-Host 'If automatic detection does not work, press Ctrl+Alt+F10 INSIDE the game.'
@@ -227,30 +230,27 @@ function Wait-GfnGameAndPosition {
         $stable = 0
         $seenWindowedHome = $false
         while ((Get-Date) -lt $until) {
-            $window = Get-GfnForeground
+            $window = Get-GameForeground
             if ($window) {
                 $r = $window.Rect
                 $full = ($r.Left -le 8 -and $r.Left -ge -16 -and
                          $r.Top -le 8 -and $r.Top -ge -16 -and
                          $r.Right -ge ($width - 8) -and
                          $r.Bottom -ge ($height - 8))
-                $zoomed = [CouchSplit.Native]::IsZoomed($window.Handle)
-                $generic = [string]::IsNullOrWhiteSpace($window.Title) -or
-                           $window.Title -match '^(NVIDIA\s+)?GeForce\s*NOW\s*$'
-                if ($generic -and (-not $full -or $zoomed)) { $seenWindowedHome = $true }
-                $hotkey = (([CouchSplit.Native]::GetAsyncKeyState(0x11) -band 0x8000) -ne 0) -and
-                          (([CouchSplit.Native]::GetAsyncKeyState(0x12) -band 0x8000) -ne 0) -and
-                          (([CouchSplit.Native]::GetAsyncKeyState(0x79) -band 0x8000) -ne 0)
+                $zoomed = [Settee.Native]::IsZoomed($window.Handle)
+                if ((& $gameAdapter.IsHomeWindow $window) -and (-not $full -or $zoomed)) { $seenWindowedHome = $true }
+                $hotkey = (([Settee.Native]::GetAsyncKeyState(0x11) -band 0x8000) -ne 0) -and
+                          (([Settee.Native]::GetAsyncKeyState(0x12) -band 0x8000) -ne 0) -and
+                          (([Settee.Native]::GetAsyncKeyState(0x79) -band 0x8000) -ne 0)
                 # Only auto-position a full-screen foreground GFN window,
                 # not its ordinary maximized/home window. Hotkey is explicit fallback.
-                $auto = $profile.autoDetectGame -and $full -and (-not $zoomed) -and
-                        ((-not $generic) -or $seenWindowedHome -or ($window.Name -match 'Streamer'))
+                $auto = $profile.autoDetectGame -and (& $gameAdapter.TestGameWindow $window $full $zoomed $seenWindowedHome)
                 if ($hotkey -or $auto) {
                     if ($candidate -eq $window.Handle) { $stable++ }
                     else { $candidate = $window.Handle; $stable = 1 }
                     if ($hotkey -or $stable -ge 15) {
                         Write-Host "Positioning GeForce NOW: $($window.Title)"
-                        Set-GfnPane -Handle $window.Handle -ScreenWidth $width -ScreenHeight $height
+                        Set-GamePane -Handle $window.Handle -ScreenWidth $width -ScreenHeight $height
                         return
                     }
                 } else { $stable = 0; $candidate = [IntPtr]::Zero }
@@ -259,31 +259,22 @@ function Wait-GfnGameAndPosition {
         }
         throw "No GeForce NOW game detected before the configured timeout. Run again and use Ctrl+Alt+F10 with the game focused."
     }
-    finally { [void][CouchSplit.Native]::SetThreadDpiAwarenessContext($previousDpi) }
+    finally { [void][Settee.Native]::SetThreadDpiAwarenessContext($previousDpi) }
 }
 
 try {
-    Write-Host 'CouchSplit | Xbox + GeForce NOW' -ForegroundColor Cyan
+    Write-Host 'Settee | Xbox + GeForce NOW' -ForegroundColor Cyan
     Write-Host 'Direct positioning; no Window Mover required.'
     if (Get-Process -Name 'GFNWindowMover' -ErrorAction SilentlyContinue) {
         throw 'Window Mover is still running. Click Disable, then Program > Exit, and restart this launcher.'
     }
-    $cfg.Greenlight = Resolve-Application 'Greenlight' 'Greenlight' @(
-        (Join-Path $env:LOCALAPPDATA 'Programs\Greenlight\Greenlight.exe'),
-        (Join-Path $env:ProgramFiles 'Greenlight\Greenlight.exe'),
-        (Join-Path $PSScriptRoot 'Greenlight.exe')
-    )
-    $cfg.GeForceNow = Resolve-Application 'GeForceNow' 'GeForceNOW' @(
-        (Join-Path $env:LOCALAPPDATA 'NVIDIA Corporation\GeForceNOW\CEF\GeForceNOW.exe'),
-        (Join-Path $env:LOCALAPPDATA 'NVIDIA Corporation\GeForceNOW\GeForceNOW.exe'),
-        (Join-Path $env:ProgramFiles 'NVIDIA Corporation\GeForceNOW\CEF\GeForceNOW.exe')
-    )
+    $cfg.Greenlight = Resolve-Application 'Greenlight' $videoAdapter.ExecutableName @(& $videoAdapter.CandidatePaths $PSScriptRoot)
+    $cfg.GeForceNow = Resolve-Application 'GeForceNow' $gameAdapter.ExecutableName @(& $gameAdapter.CandidatePaths $PSScriptRoot)
     $cfg | ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding UTF8
-    Save-CouchSplitProfile $profile
-    $green = Get-RunningWindow 'Greenlight'
+    Save-SetteeProfile $profile
+    $green = Get-RunningWindow $videoAdapter.ProcessName
     if (-not $green) {
-        $argsList = @()
-        if ($profile.xboxConsoleId) { $argsList += "--connect=$($profile.xboxConsoleId)" }
+        $argsList = @(& $videoAdapter.LaunchArguments $profile)
         if ($argsList.Count) {
             Start-Process -FilePath $cfg.Greenlight -ArgumentList $argsList
         } else {
@@ -293,22 +284,24 @@ try {
         $until = (Get-Date).AddSeconds(45)
         do {
             Start-Sleep -Milliseconds 500
-            $green = Get-RunningWindow 'Greenlight'
+            $green = Get-RunningWindow $videoAdapter.ProcessName
         } until ($green -or (Get-Date) -ge $until)
     }
     if (-not $green) { throw 'Greenlight did not open a visible window within 45 seconds.' }
-    Set-GreenlightPane -Handle $green.MainWindowHandle
+    Set-VideoPane -Handle $green.MainWindowHandle
 
     if (-not $profile.xboxConsoleId) {
         Write-Host 'Select your Xbox and start the stream in Greenlight when ready.'
     }
-    if (-not (Get-Process -Name 'GeForceNOW' -ErrorAction SilentlyContinue)) {
-        Start-Process -FilePath $cfg.GeForceNow
+    if (-not (Get-Process -Name $gameAdapter.ProcessName -ErrorAction SilentlyContinue)) {
+        $gameArgs = @(& $gameAdapter.LaunchArguments $profile)
+        if ($gameArgs.Count) { Start-Process -FilePath $cfg.GeForceNow -ArgumentList $gameArgs }
+        else { Start-Process -FilePath $cfg.GeForceNow }
     }
     Wait-GfnGameAndPosition
     # Reapply left positioning after game startup without changing GFN focus.
-    $green = Get-RunningWindow 'Greenlight'
-    if ($green) { Set-GreenlightPane -Handle $green.MainWindowHandle }
+    $green = Get-RunningWindow $videoAdapter.ProcessName
+    if ($green) { Set-VideoPane -Handle $green.MainWindowHandle }
     Write-Host 'Ready. Closing launcher; both game windows remain open.' -ForegroundColor Green
     exit 0
 }
