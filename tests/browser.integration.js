@@ -50,12 +50,16 @@ test('real browser saves profiles, plays, saves again and persists across reload
   await page.getByRole('button',{name:'Profiles',exact:true}).click();
   await page.getByRole('button',{name:'Edit',exact:true}).first().click();
   await page.getByLabel('Profile name').fill('');
-  const formBefore=await page.locator('.editor').boundingBox();
-  await page.getByRole('button',{name:'Save profile'}).click();
+  const save=page.getByRole('button',{name:'Save profile'});
+  await save.scrollIntoViewIfNeeded();
+  // Compare document coordinates: focusing a control can legitimately scroll the viewport.
+  const editorGeometry=()=>page.locator('.editor').evaluate(e=>{const r=e.getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:r.width,height:r.height}});
+  const formBefore=await editorGeometry();
+  await save.click();
   await page.getByText('Enter a profile name.',{exact:true}).waitFor();
   await delay(3800);
   assert.equal(await page.locator('#toast').isVisible(),true,'Error toast disappeared without dismissal');
-  assert.deepEqual(await page.locator('.editor').boundingBox(),formBefore,'Error toast moved editor');
+  assert.deepEqual(await editorGeometry(),formBefore,'Error toast moved editor');
   await page.getByRole('button',{name:'Dismiss notification'}).click();
   await page.getByRole('button',{name:'Close',exact:true}).click();
   await page.getByRole('heading',{name:'Configuration closed'}).waitFor();
