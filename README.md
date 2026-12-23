@@ -12,9 +12,9 @@ Licensed under [MIT](LICENSE). Everyone is welcome to use, fork and contribute t
 
 ## See Settee in action
 
-[![Actual Dune: Awakening gameplay: Xbox Remote Play and GeForce NOW side by side](docs/media/demo.gif)](https://mtaylor.github.io/settee/#demo)
+[![Actual Dune: Awakening gameplay: Xbox Remote Play and GeForce NOW side by side](docs/media/demo.gif?v=2)](https://mtaylor.github.io/settee/#demo)
 
-Two independent sessions, each with its own controller, on one TV. [Watch the full-quality video](https://mtaylor.github.io/settee/media/demo.mp4).
+Two independent sessions, each with its own controller, on one TV. The introductory labels fade away to show the actual borderless gameplay layout. [Watch the full-quality video](https://mtaylor.github.io/settee/media/demo.mp4?v=2).
 
 ## What you can do
 
