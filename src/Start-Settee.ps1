@@ -313,6 +313,7 @@ try {
         } finally { Remove-Item -LiteralPath (Get-PaneFile $entry 'busy') -ErrorAction SilentlyContinue }
         exit 0
     }
+    if ($launchPlan.Profile.paneFit -contains 'fill') { throw 'Fill requires the Settee desktop application. Open Settee.exe or select Fit for the legacy launcher.' }
     Write-LaunchLog ('Settee | '+$launchPlan.Profile.name)
     if (Get-Process -Name 'GFNWindowMover' -ErrorAction SilentlyContinue) { throw 'Exit the external GFNWindowMover before launching Settee. The bundled native mover replaces it.' }
     if (-not $WorkspaceSession) { $WorkspaceSession=Start-WorkspaceHost $launchPlan }

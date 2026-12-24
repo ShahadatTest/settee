@@ -70,6 +70,8 @@ Open **Profiles → New profile**. Choose a layout, assign a source to each pane
 
 The preview uses your chosen arcade colours, with the device name centred and its platform logo at the bottom left.
 
+Each pane also has a **display mode**: **Fit** leaves the client's normal sizing behaviour unchanged; **Fill (experimental)** uses a centered 16:9 window and clips it to the pane. Fill preserves proportions but can crop the game HUD and client menus. It does not change the game's render resolution. Use Fit if a client resists resizing or clipping. Fill requires the native desktop app; the legacy browser launcher supports Fit only.
+
 ### 4. Play together
 
 Select **Play**. Settee opens each client and positions its window. On your Xbox, keep the controller paired directly to the console; the second controller belongs to the PC for GeForce NOW.
@@ -127,7 +129,7 @@ powershell -NoProfile -File .\tests\Profile.Tests.ps1
 powershell -NoProfile -File .\tests\Workspace.Tests.ps1
 powershell -NoProfile -File .\tests\NativeMover.Tests.ps1
 node --test tests/config.test.js tests/workspace.test.js
-powershell -NoProfile -File .\scripts\Build.ps1 -Version 0.3.7
+powershell -NoProfile -File .\scripts\Build.ps1 -Version 0.3.8
 ```
 
 GitHub Actions compiles and tests PowerShell, runs JS tests and builds an Inno Setup installer, portable ZIP and SHA-256 checksums. Version tags publish preview releases automatically. An explicit `Release vX.Y.Z` commit on main also creates its tag and preview release only after the Windows build and tests pass. The public project website is hosted on [GitHub Pages](https://mtaylor.github.io/settee/) from the `docs/` directory. No third-party binaries are redistributed.

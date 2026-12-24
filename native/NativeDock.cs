@@ -28,6 +28,17 @@ internal static class NativeDock {
     [DllImport("user32.dll")] internal static extern bool EnumWindows(EnumFn callback,IntPtr p);
     [DllImport("user32.dll")] internal static extern bool GetWindowRect(IntPtr h,out RECT r);
     [DllImport("user32.dll")] internal static extern bool GetClientRect(IntPtr h,out RECT r);
+    [DllImport("user32.dll")] internal static extern int GetWindowRgn(IntPtr h,IntPtr region);
+    [DllImport("user32.dll",SetLastError=true)] internal static extern int SetWindowRgn(IntPtr h,IntPtr region,bool redraw);
+    [DllImport("gdi32.dll")] internal static extern IntPtr CreateRectRgn(int l,int t,int r,int b);
+    [DllImport("gdi32.dll")] internal static extern bool DeleteObject(IntPtr obj);
+    // Center a 16:9 client over the requested pane, preserving the source ratio.
+    internal static Rectangle FillBounds(Rectangle pane) {
+        int w=pane.Width,h=pane.Height;
+        if((long)w*9>=(long)h*16)h=(int)Math.Ceiling(w*9.0/16);
+        else w=(int)Math.Ceiling(h*16.0/9);
+        return new Rectangle(pane.X-(w-pane.Width)/2,pane.Y-(h-pane.Height)/2,w,h);
+    }
     [DllImport("user32.dll")] internal static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] internal static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] internal static extern short GetAsyncKeyState(int vk);
@@ -67,8 +78,10 @@ internal static class NativeDock {
     internal sealed class Attachment {
         public readonly Candidate Target;public readonly IntPtr Pane;public bool Embedded,FallbackHidden;
         readonly int style,exStyle;readonly RECT bounds;
-        readonly bool compatibility;bool framePending;Rectangle lastRequested;DateTime nextRetry;
-        public Attachment(Candidate c,IntPtr pane,bool compatibilityMode=false){Target=c;Pane=pane;compatibility=compatibilityMode;style=GetWindowLong(c.Handle,GWL_STYLE);exStyle=GetWindowLong(c.Handle,GWL_EXSTYLE);GetWindowRect(c.Handle,out bounds);}
+        readonly bool compatibility,fill;bool framePending;Rectangle lastRequested;DateTime nextRetry;
+        bool regionChecked,regionApplied,fillBlocked;Rectangle lastCrop;int fillRetries;
+        // Only clip top-level windows in opt-in Fill mode; never replace a client-owned region.
+        public Attachment(Candidate c,IntPtr pane,bool compatibilityMode=false,bool fillMode=false){Target=c;Pane=pane;compatibility=compatibilityMode;fill=fillMode;style=GetWindowLong(c.Handle,GWL_STYLE);exStyle=GetWindowLong(c.Handle,GWL_EXSTYLE);GetWindowRect(c.Handle,out bounds);}
         public bool Alive {get{return MatchesProcess(Target.Handle,Target.Name,Target.Pid);}}
         public bool Attach(Action<string> log) {
             if(!Alive||!IsWindow(Pane))return false;
@@ -94,29 +107,70 @@ internal static class NativeDock {
             if(!Alive)return;
             SetWindowLong(Target.Handle,GWL_STYLE,style);SetWindowLong(Target.Handle,GWL_EXSTYLE,exStyle);
         }
+        bool CanClip(Action<string> log) {
+            if(regionChecked)return !fillBlocked;
+            regionChecked=true;
+            IntPtr region=CreateRectRgn(0,0,0,0);
+            if(region==IntPtr.Zero){fillBlocked=true;log("Fill unavailable: could not allocate region.");return false;}
+            int result=GetWindowRgn(Target.Handle,region);
+            DeleteObject(region);
+            if(result!=0){fillBlocked=true;log("Fill unavailable: client has its own window region. Using Fit.");}
+            return !fillBlocked;
+        }
+        bool SetCrop(Rectangle crop,Action<string> log) {
+            if(regionApplied&&lastCrop==crop)return true;
+            IntPtr region=CreateRectRgn(crop.Left,crop.Top,crop.Right,crop.Bottom);
+            if(region==IntPtr.Zero){log("Fill could not allocate a clipping region.");return false;}
+            // On success Windows owns the region; never delete a transferred handle.
+            if(SetWindowRgn(Target.Handle,region,true)==0){DeleteObject(region);log("Fill could not clip the window; using Fit.");return false;}
+            regionApplied=true;lastCrop=crop;return true;
+        }
+        void ClearCrop(Action<string> log) {
+            if(!regionApplied)return;
+            if(Alive&&SetWindowRgn(Target.Handle,IntPtr.Zero,true)==0){log("Could not remove Fill clipping; retrying on detach.");return;}
+            regionApplied=false;lastCrop=Rectangle.Empty;
+        }
         public void Fit(Rectangle screenBounds,bool visible,Action<string> log) {
-            if(!Alive)return;
+            if(!Alive||screenBounds.Width<1||screenBounds.Height<1)return;
             IntPtr h=Target.Handle;
             if(Embedded&&GetParent(h)!=Pane){log("Client detached itself; attempting to reattach.");Attach(log);}
             if(Embedded) {
                 RECT r;if(!GetClientRect(Pane,out r)||r.Width<1||r.Height<1)return;
+                Rectangle pane=new Rectangle(screenBounds.X,screenBounds.Y,r.Width,r.Height);
+                Rectangle desired=fill?FillBounds(pane):pane;
                 RECT actual;GetWindowRect(h,out actual);
-                if(framePending||actual.Width!=r.Width||actual.Height!=r.Height||actual.Left!=screenBounds.Left||actual.Top!=screenBounds.Top){
-                    if(!ShouldFit(screenBounds))return;
-                    // Only request frame recalculation when the style initially changes.
-                    SetWindowPos(h,IntPtr.Zero,0,0,r.Width,r.Height,0x4014u|(framePending?0x20u:0u));
+                if(framePending||actual.Width!=desired.Width||actual.Height!=desired.Height||actual.Left!=desired.Left||actual.Top!=desired.Top){
+                    if(!ShouldFit(desired))return;
+                    // Child windows are naturally clipped by the pane.
+                    SetWindowPos(h,IntPtr.Zero,desired.Left-pane.Left,desired.Top-pane.Top,desired.Width,desired.Height,0x4014u|(framePending?0x20u:0u));
                     framePending=false;
                 }
                 return;
             }
             if(!visible){if(!FallbackHidden){ShowWindowAsync(h,0);FallbackHidden=true;}return;}
             if(FallbackHidden){ShowWindowAsync(h,4);FallbackHidden=false;framePending=true;}
+            Rectangle requested=screenBounds;
+            if(fill&&!fillBlocked&&CanClip(log))requested=FillBounds(screenBounds);
             RECT curr;GetWindowRect(h,out curr);
-            if(framePending||curr.Left!=screenBounds.Left||curr.Top!=screenBounds.Top||curr.Width!=screenBounds.Width||curr.Height!=screenBounds.Height){
-                if(!ShouldFit(screenBounds))return;
-                bool ok=SetWindowPos(h,IntPtr.Zero,screenBounds.X,screenBounds.Y,screenBounds.Width,screenBounds.Height,0x4214u|(framePending?0x20u:0u));
+            bool matches=curr.Left==requested.Left&&curr.Top==requested.Top&&curr.Width==requested.Width&&curr.Height==requested.Height;
+            if(matches)fillRetries=0;
+            if(framePending||!matches||requested!=lastRequested){
+                if(!ShouldFit(requested))return;
+                if(requested!=screenBounds){
+                    // Crop in window coordinates, not screen coordinates. The top-level
+                    // client keeps its own input queue and does not overlap adjacent panes.
+                    Rectangle crop=new Rectangle(screenBounds.Left-requested.Left,screenBounds.Top-requested.Top,screenBounds.Width,screenBounds.Height);
+                    if(!SetCrop(crop,log)||++fillRetries>4){
+                        fillBlocked=true;requested=screenBounds;ClearCrop(log);
+                        log("Fill unavailable: client rejected the crop or bounds. Using Fit.");
+                    }
+                }else ClearCrop(log);
+                bool ok=SetWindowPos(h,IntPtr.Zero,requested.X,requested.Y,requested.Width,requested.Height,0x4214u|(framePending?0x20u:0u));
                 framePending=false;
-                if(!ok)log("Compatibility placement failed: "+Marshal.GetLastWin32Error());
+                if(!ok){
+                    log("Compatibility placement failed: "+Marshal.GetLastWin32Error());
+                    if(requested!=screenBounds){fillBlocked=true;ClearCrop(log);framePending=true;}
+                }
             }
         }
         bool ShouldFit(Rectangle requested){
@@ -131,6 +185,7 @@ internal static class NativeDock {
             if(!Alive)return;
             IntPtr h=Target.Handle;
             if(GetParent(h)==Pane)SetParent(h,IntPtr.Zero);
+            ClearCrop(delegate(string message){Debug.WriteLine(message);});
             RestoreStyles();
             if(FallbackHidden)ShowWindowAsync(h,4);
             if(restoreBounds)SetWindowPos(h,IntPtr.Zero,bounds.Left,bounds.Top,bounds.Width,bounds.Height,compatibility?0x4234u:0x34u);

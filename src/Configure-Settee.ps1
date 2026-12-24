@@ -47,7 +47,7 @@ try {
     }
     if ($ReadyFile) { Set-Content -LiteralPath $ReadyFile -Value "$origin$prefix" -Encoding ascii }
     if (-not $NoBrowser) { Start-Process "$origin${prefix}configure.html" }
-    Write-Host 'Settee v0.3.7 - Profiles and Sources. No games will start until you select Play.'
+    Write-Host 'Settee v0.3.8 - Profiles and Sources. No games will start until you select Play.'
     Write-Host 'Configuration is open in your browser. Use Close when finished.'
     Write-ConfigLog 'Local configuration server started.'
     $closed=$false; $idle=(Get-Date).AddMinutes(30)
@@ -105,6 +105,7 @@ try {
                             Json-Response $stream @{ok=$true;plan=@{profile=$plan.Profile;entries=$panes;compatibility=($workspace.windowMode -eq 'compatibility')}}
                             continue
                         }
+                        if ($plan.Profile.paneFit -contains 'fill') { throw 'Fill requires Settee.exe. Use the desktop application or select Fit.' }
                         $script=Join-Path $PSScriptRoot 'Start-Settee.ps1'
                         Start-Process powershell.exe -WindowStyle Hidden -ArgumentList '-NoLogo','-NoProfile','-STA','-ExecutionPolicy','RemoteSigned','-File',('"' + $script + '"'),'-ProfileId',$id
                         Json-Response $stream @{ok=$true};Write-ConfigLog 'Profile launched; configuration remains open.'

@@ -47,7 +47,10 @@ function ConvertTo-SetteeWorkspace($InputObject) {
         $panes=Get-Value $p 'panes'
         if ($panes -isnot [array] -or $panes.Count -ne $counts[$type]) { throw 'Incorrect number of panes.' }
         foreach ($ref in $panes) { if ($ref -isnot [string] -or ($ref -ne '' -and -not $sourceIds.ContainsKey($ref))) { throw 'Pane refers to a missing source.' } }
-        $profiles += [pscustomobject]@{id=$id;name=$name.Trim();layout=$type;ratio=$ratio;panes=@($panes)}
+        $paneFit=Get-Value $p 'paneFit' (@('fit') * $panes.Count)
+        if ($paneFit -isnot [array] -or $paneFit.Count -ne $panes.Count) { throw 'Incorrect number of pane display modes.' }
+        foreach ($mode in $paneFit) { if ($mode -isnot [string] -or $mode -cnotin @('fit','fill')) { throw 'Invalid pane display mode.' } }
+        $profiles += [pscustomobject]@{id=$id;name=$name.Trim();layout=$type;ratio=$ratio;panes=@($panes);paneFit=@($paneFit)}
         $profileIds[$id]=$true
     }
     $default=Get-Value $InputObject 'defaultProfileId' ''

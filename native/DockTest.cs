@@ -18,6 +18,9 @@ internal static class DockTest {
         try{
             NativeDock.SetProcessDpiAwarenessContext(new IntPtr(-4));
             NativeDock.SetThreadDpiAwarenessContext(new IntPtr(-4));
+            Assert(NativeDock.FillBounds(new Rectangle(0,0,1920,2160))==new Rectangle(-960,0,3840,2160),"Side-by-side Fill geometry incorrect.");
+            Assert(NativeDock.FillBounds(new Rectangle(0,0,3840,1080))==new Rectangle(0,-540,3840,2160),"Stacked Fill geometry incorrect.");
+            Assert(NativeDock.FillBounds(new Rectangle(20,30,1920,1080))==new Rectangle(20,30,1920,1080),"16:9 pane should not be cropped.");
             using(var f=new Form{Width=900,Height=700,StartPosition=FormStartPosition.Manual,Left=20,Top=20}){
                 var panel=new Panel{Dock=DockStyle.Fill};f.Controls.Add(panel);f.Show();
                 child=Process.Start(args[0],"\""+file+"\"");
@@ -41,7 +44,23 @@ internal static class DockTest {
                 panel.Show();Application.DoEvents();
                 dock.Detach(true);
                 Assert(NativeDock.GetParent(hwnd)!=panel.Handle,"Child was not detached.");
-                dock=null;NativeDock.PostMessage(hwnd,0x10,IntPtr.Zero,IntPtr.Zero);
+                // Crop an independent client without changing its parent.
+                dock=new NativeDock.Attachment(candidate,panel.Handle,true,true);
+                Assert(dock.Attach(Console.WriteLine)&&!dock.Embedded,"Compatibility attachment failed.");
+                var target=new Rectangle(300,100,480,400);var expected=NativeDock.FillBounds(target);
+                Wait(()=>{
+                    dock.Fit(target,true,Console.WriteLine);
+                    NativeDock.RECT r;NativeDock.GetWindowRect(hwnd,out r);
+                    IntPtr region=NativeDock.CreateRectRgn(0,0,0,0);
+                    try{return r.Left==expected.Left&&r.Top==expected.Top&&r.Width==expected.Width&&r.Height==expected.Height&&NativeDock.GetWindowRgn(hwnd,region)!=0;}
+                    finally{NativeDock.DeleteObject(region);}
+                },"Compatibility Fill did not position and clip the window.");
+                Assert(NativeDock.GetParent(hwnd)!=panel.Handle,"Compatibility Fill changed the parent.");
+                dock.Detach(true);dock=null;
+                IntPtr restored=NativeDock.CreateRectRgn(0,0,0,0);
+                try{Assert(NativeDock.GetWindowRgn(hwnd,restored)==0,"Fill region remained after detach.");}
+                finally{NativeDock.DeleteObject(restored);}
+                NativeDock.PostMessage(hwnd,0x10,IntPtr.Zero,IntPtr.Zero);
                 Assert(child.WaitForExit(5000),"Child did not close gracefully.");
             }
             Console.WriteLine("Detected generic non-fullscreen client; real cross-process embedding, resize, hide, detach and graceful close passed.");

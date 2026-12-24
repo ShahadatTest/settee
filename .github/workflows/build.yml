@@ -42,7 +42,7 @@ jobs:
         env:
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          $version = '0.3.7'
+          $version = '0.3.8'
           if ($env:GITHUB_REF_TYPE -eq 'tag') { $version = $env:GITHUB_REF_NAME.Substring(1) }
           if ($env:GITHUB_REF_TYPE -eq 'branch' -and $env:COMMIT_MESSAGE -match '^Release v(\d+\.\d+\.\d+)(?:\s|$)') {
             if ($Matches[1] -ne $version) { throw 'Release commit and package version differ.' }

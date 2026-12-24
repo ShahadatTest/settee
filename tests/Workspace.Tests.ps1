@@ -17,12 +17,19 @@ try {
     Assert ($w.sources.Count -eq 2 -and $w.profiles[0].panes[0] -eq 'pc' -and $w.profiles[0].ratio -eq 40) 'Migration failed.'
     Assert ($w.sources[0].settings.consoleId -eq 'F4000C7189B1AD52') 'Console migration failed.'
     Assert ($w.windowMode -eq 'compatibility') 'Default mode must be compatibility.'
+    Assert ($w.profiles[0].paneFit.Count -eq 2 -and $w.profiles[0].paneFit[0] -eq 'fit') 'Legacy profiles must default to Fit.'
+    $w.profiles[0].paneFit=@('fill','fit')
+    Assert ((ConvertTo-SetteeWorkspace $w).profiles[0].paneFit[0] -eq 'fill') 'Fill mode rejected.'
+    $w.profiles[0].paneFit=@('bad','fit');Reject { ConvertTo-SetteeWorkspace $w }
+    $w.profiles[0].paneFit=@('fill');Reject { ConvertTo-SetteeWorkspace $w }
+    $w.profiles[0].paneFit=@('fill','fit')
     $w.windowMode='embedded'
     Assert ((ConvertTo-SetteeWorkspace $w).windowMode -eq 'embedded') 'Embedded mode rejected.'
     $w.windowMode='invalid';Reject { ConvertTo-SetteeWorkspace $w };$w.windowMode='embedded'
     Save-SetteeWorkspace $w
     $w=Read-SetteeWorkspace
     Assert ($w.profiles.Count -eq 1) 'Persistence failed.'
+    Assert ($w.profiles[0].paneFit[0] -eq 'fill') 'Fill persistence failed.'
     $plan=Get-SetteeLaunchPlan $w 'together'
     Assert ($plan.Entries.Count -eq 2 -and $plan.Entries[0].Role -eq 'game') 'Launch order failed.'
     $w.profiles[0].panes=@('','pc')
@@ -36,7 +43,7 @@ try {
         $area=0;foreach ($p in $r) {$area+=$p.Width*$p.Height;Assert ($p.X+$p.Width -le 3841 -and $p.Y+$p.Height -le 2161) 'Pane overflow.'}
         Assert ($area -eq 3841*2161) 'Pane area mismatch.'
     }
-    $w.profiles[0].layout='grid';$w.profiles[0].panes=@('pc','xbox','pc','xbox')
+    $w.profiles[0].layout='grid';$w.profiles[0].panes=@('pc','xbox','pc','xbox');$w.profiles[0].paneFit=@('fit','fit','fit','fit')
     $w=ConvertTo-SetteeWorkspace $w
     Reject { Get-SetteeLaunchPlan $w 'together' }
     $w.profiles[0].panes[0]='missing'

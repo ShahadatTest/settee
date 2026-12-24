@@ -30,11 +30,18 @@ test('real browser saves profiles, plays, saves again and persists across reload
   assert.equal(await page.getByRole('button',{name:'Profiles',exact:true}).getAttribute('aria-current'),'page');
   await page.getByRole('button',{name:'Edit',exact:true}).first().click();
   await page.getByLabel('Profile name').fill('Browser profile');
+  await page.getByLabel('Pane 1 display mode').selectOption('fill');
+  await page.getByRole('button',{name:'Save profile'}).click();
+  await page.getByRole('heading',{name:'Browser profile'}).waitFor();
+  await page.getByRole('button',{name:'Edit',exact:true}).first().click();
+  assert.equal(await page.getByLabel('Pane 1 display mode').inputValue(),'fill');
+  await page.getByLabel('Pane 1 display mode').selectOption('fit');
   await page.getByRole('button',{name:'Save profile'}).click();
   await page.getByRole('heading',{name:'Browser profile'}).waitFor();
   await page.getByRole('button',{name:'Play',exact:true}).click();
   await page.getByText('Starting Browser profile.',{exact:false}).waitFor();
   await page.getByRole('button',{name:'Edit',exact:true}).first().click();
+  assert.equal(await page.getByLabel('Pane 1 display mode').inputValue(),'fit');
   await page.getByLabel('Profile name').fill('Saved after Play');
   await page.getByRole('button',{name:'Save profile'}).click();
   await page.getByRole('heading',{name:'Saved after Play'}).waitFor();

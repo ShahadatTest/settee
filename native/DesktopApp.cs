@@ -13,7 +13,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
 internal sealed class DesktopApp : Form {
-    public sealed class Profile {public string id,name,layout;public int ratio;public string[] panes;}
+    public sealed class Profile {public string id,name,layout;public int ratio;public string[] panes,paneFit;}
     public sealed class Entry {public int index;public string name,process,role;public bool auto;}
     public sealed class Plan {public Profile profile;public Entry[] entries;public bool compatibility;}
     public sealed class MessageData {public string action,theme;public Plan plan;}
@@ -202,8 +202,10 @@ internal sealed class DesktopApp : Form {
         if(p==null||p.profile==null||p.entries==null||!Regex.IsMatch(p.profile.id??"","^[a-zA-Z0-9_-]{1,64}$"))throw new Exception("Invalid profile.");
         int n=p.profile.layout=="single"?1:p.profile.layout=="grid"?4:2;
         if(p.profile.panes==null||p.profile.panes.Length!=n||p.profile.ratio<25||p.profile.ratio>75||p.entries.Any(x=>x.index<0||x.index>=n||!Regex.IsMatch(x.process??"","^[A-Za-z0-9_.-]+$")))throw new Exception("Invalid pane configuration.");
+        if(p.profile.paneFit==null)p.profile.paneFit=Enumerable.Repeat("fit",n).ToArray();
+        if(p.profile.paneFit.Length!=n||p.profile.paneFit.Any(x=>x!="fit"&&x!="fill"))throw new Exception("Invalid pane display mode.");
         if(plan!=null){
-            if(plan.profile.id==p.profile.id&&plan.compatibility==p.compatibility){ShowGame();EnterFullscreen();return;}
+            if(plan.profile.id==p.profile.id&&plan.compatibility==p.compatibility&&plan.profile.layout==p.profile.layout&&plan.profile.ratio==p.profile.ratio&&plan.profile.panes.SequenceEqual(p.profile.panes)&&plan.profile.paneFit.SequenceEqual(p.profile.paneFit)){ShowGame();EnterFullscreen();return;}
             if(MessageBox.Show("End the current session and start "+p.profile.name+"?","Settee",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
             EndSession(false);
         }
@@ -308,7 +310,7 @@ internal sealed class DesktopApp : Form {
                 if(candidate.Handle==p.Candidate)p.Stable++;else{p.Candidate=candidate.Handle;p.Stable=1;}
                 if(p.Stable>=3||pickManual){
                     if(p.Dock!=null){p.Dock.Detach(true);p.Dock=null;}
-                    p.Dock=new NativeDock.Attachment(candidate,p.Panel.Handle,plan.compatibility);
+                    p.Dock=new NativeDock.Attachment(candidate,p.Panel.Handle,plan.compatibility,plan.profile.paneFit[p.Entry.index]=="fill");
                     if(p.Dock.Attach(Log)){p.Label.Visible=false;p.Dock.Fit(BoundsFor(p),true,Log);p.Dock.Raise();}
                     else p.Dock=null;
                     p.Stable=0;p.Candidate=IntPtr.Zero;
