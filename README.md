@@ -25,6 +25,22 @@ Two independent sessions, each with its own controller, on one TV. The introduct
 - Launch or stop a session from Settee. In compatibility mode, use **Alt+Tab** to return to the control window.
 - Keep settings and account credentials on your own PC; sign in directly to the original gaming apps.
 
+## Settee vs Nucleus Co-op
+
+[**Nucleus Co-op**](https://www.splitscreen.me/) is a great open-source tool for adding local split-screen to supported PC games. Settee takes a complementary approach: it arranges independent gaming sessions from different sources rather than launching multiple copies of a PC game.
+
+| | Settee | Nucleus Co-op |
+| --- | --- | --- |
+| Primary use | Combine independent gaming sessions on one display | Local split-screen for supported PC games |
+| Where games run | Xbox console via Greenlight, or in the cloud via GeForce NOW | Multiple local game instances on one Windows PC |
+| Setup | Reusable platform sources and profiles | Game-specific handlers |
+| Input | Console-paired controller plus PC controller in the tested setup | Per-instance input handling for supported games |
+| Best for | Playing on a console and PC/cloud session together | Playing supported PC games together on one PC |
+
+Both are free and open source. Choose Nucleus Co-op if your game has a suitable handler and you want local instances on one PC. Choose Settee if you already have separate gaming sessions and want to share the same TV or monitor. Each session still needs any required account, subscription or game access. Settee does not currently provide general-purpose controller isolation.
+
+Learn more about Nucleus Co-op at its [official website](https://nucleus-coop.github.io/) and [FAQ](https://www.splitscreen.me/docs/faq/).
+
 ## Getting started
 
 ### 1. Install
@@ -92,7 +108,7 @@ Settee is now a public, community-driven project. You don't need to be a develop
 - **Build an adapter:** help bring more remote-play, cloud-gaming and local gaming clients to Settee using the [plugin contract](PLUGINS.md).
 - **Contribute code or documentation:** [fork the repository](https://github.com/mtaylor/settee/fork), make a focused change, run the relevant tests and open a pull request.
 
-Start with the [contribution guide](CONTRIBUTING.md). New platform support should be tested on Windows before being advertised as supported.
+Start with the [contribution guide](CONTRIBUTING.md), browse [good first issues](https://github.com/mtaylor/settee/labels/good%20first%20issue) or [help wanted](https://github.com/mtaylor/settee/labels/help%20wanted), and see the [public roadmap](ROADMAP.md). New platform support should be tested on Windows before being advertised as supported.
 
 ## Development
 

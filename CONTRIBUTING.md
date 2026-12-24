@@ -6,7 +6,7 @@ The first goal is a reliable two-window setup for Greenlight and GeForce NOW on 
 
 ## Get involved
 
-1. Browse [open issues](https://github.com/mtaylor/settee/issues) or open one to describe your idea.
+1. Browse [good first issues](https://github.com/mtaylor/settee/labels/good%20first%20issue), [help wanted](https://github.com/mtaylor/settee/labels/help%20wanted), or the [roadmap](ROADMAP.md). Open an issue to describe your idea before substantial changes.
 2. For code or documentation changes, [fork Settee](https://github.com/mtaylor/settee/fork) and create a branch for your change.
 3. Run the applicable tests in the [README](README.md), noting any manual Windows testing you performed.
 4. Open a pull request against `main`. Explain the change and any limitations. Contributions are made under the project's MIT licence.
