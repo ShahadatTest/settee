@@ -61,7 +61,7 @@ function Get-PlatformAdapter {
         LaunchArguments = { param($Settings) @() }
         MatchesProcess = { param($Name) $Name -ieq 'ExampleViewer' }
         WindowPolicy = { param($Settings) @{ Borderless = $Settings.borderless } }
-        StripNativeBorder = $false
+        StripNativeBorder = $true
     }
 }
 Export-ModuleMember -Function Get-PlatformAdapter
